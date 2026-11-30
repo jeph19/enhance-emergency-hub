@@ -1,0 +1,2266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Emergency Records Hub — Enhanced with Statistics</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<!-- xlsx for Excel export -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- Chart.js with proper CDN fallback -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>window.Chart||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"><\/script>')</script>
+<!-- qrcode.js for QR code generation -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<!-- Leaflet.js for GPS map -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+:root{--amb:#b30000;--inc:#0b63c4;--stats:#16a34a;--muted:#f4f4f4}
+body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#fafafa;color:#222}
+header{background:var(--amb);color:#fff;padding:14px;text-align:center}
+nav{display:flex;gap:8px;justify-content:center;padding:10px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.06);flex-wrap:wrap}
+nav button{border:0;background:#efefef;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button.active{background:var(--amb);color:#fff}
+.wrap{max-width:1200px;margin:18px auto;padding:0 14px}
+h2{margin:6px 0 12px}
+form{background:#fff;padding:12px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.04);margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input[type=text],input[type=date],input[type=time],select,textarea{padding:8px;border:1px solid #ddd;border-radius:6px;font-size:14px}
+textarea{min-height:64px;resize:vertical}
+button.btn{background:var(--amb);color:#fff;border:0;padding:8px 10px;border-radius:6px;cursor:pointer}
+button.ghost{background:#eee;color:#333;border:0;padding:6px;border-radius:6px;cursor:pointer}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.output{margin-top:10px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:6px;overflow:hidden}
+th,td{padding:8px;border-bottom:1px solid #eee;text-align:left;font-size:13px;vertical-align:top}
+th{background:var(--muted);position:sticky;top:0}
+.searchbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.cal-day{background:#fff;padding:8px;border-radius:6px;min-height:120px;border:1px solid #eee;font-size:13px;box-sizing:border-box}
+.date-title{font-weight:700;margin-bottom:6px}
+.record-item{padding:6px;border-radius:4px;margin-bottom:6px;border:1px solid #eee;background:#fafafa}
+.amb{color:var(--amb);font-weight:700}
+.inc{color:var(--inc);font-weight:700}
+.flex{display:flex;gap:6px;align-items:center}
+.small{font-size:13px;color:#666}
+.toast-list{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column-reverse;gap:8px;z-index:9999}
+.toast{background:#fff;border:1px solid #ddd;padding:10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.08);min-width:260px}
+.toast.success{border-left:4px solid #16a34a}
+.toast.warn{border-left:4px solid #f59e0b}
+.toast.error{border-left:4px solid #ef4444}
+.toast .close{float:right;background:none;border:0;color:#444;font-weight:700;cursor:pointer}
+.stat-card{background:#fff;padding:16px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.06);margin-bottom:12px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.stat-item{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:16px;border-radius:8px;text-align:center}
+.stat-item.ambulance{background:linear-gradient(135deg,var(--amb) 0%,#d32f2f 100%)}
+.stat-item.incident{background:linear-gradient(135deg,var(--inc) 0%,#1976d2 100%)}
+.stat-item.total{background:linear-gradient(135deg,var(--stats) 0%,#059669 100%)}
+.stat-value{font-size:32px;font-weight:700;margin-bottom:4px}
+.stat-label{font-size:14px;opacity:.9}
+.chart-container{position:relative;height:300px;margin:20px 0}
+.encoder-badge{background:#e0e7ff;color:#4338ca;padding:2px 8px;border-radius:4px;font-size:12px;display:inline-block}
+
+/* Print formatting for tickets & calendars - Letter size and full page */
+@page { size: Letter; margin: 1in; }
+@media print {
+  .no-print { display: none !important; }
+  .ticket { width:100%; box-sizing:border-box; page-break-after:always; }
+  .ticket table { width:100%; border-collapse:collapse; font-size:12px; }
+  .ticket td, .ticket th { border:1px solid #000; padding:8px; vertical-align:top; }
+  .ticket .field-label { width:30%; font-weight:700; background:#f5f5f5; }
+  .print-headers { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-bottom:6px; }
+  .print-headers .head { text-align:center; font-weight:700; border-bottom:1px solid #000; padding:4px 6px; }
+  .print-calendar { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; width:100%; box-sizing:border-box; }
+  .print-day { border:1px solid #000; min-height:180px; padding:6px; box-sizing:border-box; page-break-inside:avoid; }
+  .print-day .date { font-weight:700; }
+  .print-day .items { margin-top:6px; font-size:11px; }
+}
+
+.ticket { background:#fff; padding:14px; border-radius:6px; box-shadow:0 1px 6px rgba(0,0,0,.06); margin-bottom:12px; }
+.ticket table { width:100%; border-collapse:collapse; }
+.ticket td, .ticket th { border:1px solid #ddd; padding:8px; vertical-align:top; }
+.ticket .field-label { width:30%; font-weight:700; background:#f9f9f9; }
+.signatures { display:flex; justify-content:space-between; margin-top:40px; }
+.sign-line { width:45%; text-align:center; }
+
+@media (max-width:900px){ .calendar{grid-template-columns:repeat(2,1fr)} }
+
+/* GPS Tracking styles */
+#gpsMap{height:480px;border-radius:8px;border:1px solid #ddd;margin-top:12px}
+.driver-pin-card{background:#fff;border:1px solid #eee;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.driver-pin-card .pin-dot{width:14px;height:14px;border-radius:50%;background:#b30000;flex-shrink:0}
+.driver-pin-card .pin-dot.stale{background:#f59e0b}
+.driver-pin-card .pin-dot.offline{background:#999}
+.gps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<header class="no-print">
+  <h1>LOCAL DISASTER RISK REDUCTION AND MANAGEMENT OFFICE</h1>
+  <div class="small">Emergency Records Hub — Enhanced with Statistics (Asia/Manila)</div>
+</header>
+
+<nav id="mainNav" class="no-print">
+  <button class="active" onclick="showSection('all')">All Records</button>
+  <button onclick="showSection('statistics')">Statistics</button>
+  <button onclick="showSection('ambulance')">Ambulance</button>
+  <button onclick="showSection('incident')">Incident</button>
+  <button onclick="showSection('drivers')">Drivers</button>
+  <button onclick="showSection('applications')">Applications <span id="pendingCount" style="background:red; color:white; border-radius:50%; padding:2px 6px; font-size:10px; display:none;">0</span></button>
+  <button onclick="showSection('gps')">🗺 GPS Tracking <span id="gpsActiveCount" style="background:#16a34a; color:white; border-radius:50%; padding:2px 6px; font-size:10px; display:none;">0</span></button>
+  <button onclick="showSection('guide')">📖 User Guide</button>
+</nav>
+
+<div class="wrap">
+  <!-- PATIENT FORM VIEW (Deep Link Target) -->
+  <section id="patient_form" style="display:none">
+    <div style="background:white; padding:20px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.1); margin-bottom:20px; max-width:600px; margin: 20px auto;">
+      <h2 style="text-align:center; color:var(--amb);">Ambulance Request Form</h2>
+      <p style="text-align:center; font-weight: bold; color: #b30000; margin-bottom: 10px;">⚠️ SCHEDULE APPROVAL IS PROCESSED MONDAY TO FRIDAY 8:00 AM TO 5:00 PM</p>
+      <p style="text-align:center;" class="small">Please fill out the details below to request an ambulance schedule. Our dispatcher will review your request shortly.</p>
+      <form id="publicPatientRequestForm">
+        <div class="row">
+          <input type="text" id="pub_p_name" placeholder="Patient Full Name" required style="flex:1">
+        </div>
+        <div class="row">
+          <input type="text" id="pub_p_contact" placeholder="Contact Number" required style="flex:1">
+          <input type="text" id="pub_p_address" placeholder="Home Address" required style="flex:1">
+        </div>
+        <div class="row">
+          <div style="flex:1">
+            <label class="small">Requested Date</label>
+            <input type="date" id="pub_p_date" required style="width:100%">
+          </div>
+          <div style="flex:1">
+            <label class="small">Requested Time</label>
+            <input type="time" id="pub_p_time" required style="width:100%">
+          </div>
+        </div>
+        <div class="row">
+          <input type="text" id="pub_p_point" placeholder="Pickup Point" required style="flex:1">
+          <input type="text" id="pub_p_destination" placeholder="Destination Hospital/Clinic" style="flex:1">
+        </div>
+        <div class="row">
+          <textarea id="pub_p_case" placeholder="Reason for request / Medical Case" style="flex:1"></textarea>
+        </div>
+        <div style="margin-top:20px">
+          <button class="btn" type="submit" style="width:100%; padding:12px; font-size:16px;">Submit Request</button>
+        </div>
+        <div style="text-align:center; margin-top:15px;">
+           <a href="#" onclick="location.hash='#all'; location.reload(); return false;" class="small">Go to Main Portal</a>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- APPLICATIONS -->
+  <section id="applications" style="display:none">
+    <div id="patientFormView">
+      <div style="background:white; padding:20px; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,0.1); margin-bottom:20px;">
+        <h2>Ambulance Request Form</h2>
+        <p class="small">Scan this QR code or fill out the form below to request an ambulance schedule.</p>
+        <div id="qrContainer" style="text-align:center; margin:20px 0;">
+           <div id="qrcode"></div>
+           <p class="small" id="formUrlText" style="word-break:break-all; margin-top:10px;"></p>
+        </div>
+        <form id="patientRequestForm">
+          <div class="row">
+            <input type="text" id="p_name" placeholder="Patient Full Name" required style="flex:1">
+            <input type="text" id="p_contact" placeholder="Contact Number" required style="flex:1">
+          </div>
+          <div class="row">
+            <input type="text" id="p_address" placeholder="Address" required style="flex:1">
+          </div>
+          <div class="row">
+            <input type="date" id="p_date" required>
+            <input type="time" id="p_time" required>
+            <input type="text" id="p_point" placeholder="Pickup Point" required style="flex:1">
+          </div>
+          <div class="row">
+            <input type="text" id="p_destination" placeholder="Destination" style="flex:1">
+            <input type="text" id="p_case" placeholder="Case/Reason" style="flex:1">
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn" type="submit">Submit Request</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="dispatcherApprovalView">
+      <h2>Pending Applications</h2>
+      <div id="pendingApplicationsOutput"></div>
+    </div>
+  </section>
+  <!-- DRIVERS -->
+  <section id="drivers" style="display:none">
+    <h2>Driver Directory</h2>
+    <form id="driverForm" class="no-print">
+      <div class="row">
+        <input type="text" id="driverNameInput" placeholder="Driver Full Name" required>
+        <input type="text" id="driverContactInput" placeholder="Phone Number (e.g. 09123456789)" required>
+        <button class="btn" type="submit">Add Driver</button>
+      </div>
+    </form>
+    <div id="driversOutput" class="output"></div>
+  </section>
+  <!-- ALL -->
+  <section id="all" style="display:block">
+    <div id="alertsContainer" class="no-print" style="margin-bottom:15px; display:none;">
+      <div style="background:#fff3cd; border:1px solid #ffeeba; color:#856404; padding:12px; border-radius:8px; box-shadow:0 2px 4px rgba(0,0,0,0.05);">
+        <h3 style="margin:0 0 8px 0; font-size:16px; display:flex; align-items:center; gap:8px;">
+          <span>🔔</span> Upcoming Ambulance Trips (Next 24 Hours)
+        </h3>
+        <div id="upcomingTripsList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px;"></div>
+      </div>
+    </div>
+    <h2>All Records</h2>
+
+    <div class="controls no-print">
+      <button class="btn" onclick="uiRender('table')">Table</button>
+      <button class="btn" onclick="uiRender('weekly')">Weekly</button>
+      <button class="btn" onclick="uiRender('monthly')">Monthly</button>
+      <div style="margin-left:auto" class="small">Realtime via Firestore — dates shown in PHT (Asia/Manila)</div>
+    </div>
+
+    <div class="searchbar no-print">
+      <input type="text" id="allSearch" placeholder="Search (ID, patient, driver, description...)" oninput="applyAllFilters()">
+      From: <input type="date" id="allFrom" onchange="applyAllFilters()">
+      To: <input type="date" id="allTo" onchange="applyAllFilters()">
+      Driver: <select id="allDriverFilter" onchange="applyAllFilters()" style="padding:8px; border:1px solid #ddd; border-radius:6px;"></select>
+      <button class="ghost" onclick="clearAllFilters()">Clear</button>
+      <button class="ghost" onclick="printCurrentView()">Print Table</button>
+      <button class="ghost" onclick="printAllRecords()">Print All Details</button>
+      <button class="btn" onclick="exportFilteredRecords()" style="background: #16a34a;">Export Excel</button>
+    </div>
+
+    <div id="allOutput" class="output"></div>
+  </section>
+
+  <!-- STATISTICS -->
+  <section id="statistics" style="display:none">
+    <h2>Statistical Analysis</h2>
+    
+    <div class="searchbar no-print">
+      From: <input type="date" id="statsFrom" onchange="renderStatistics()">
+      To: <input type="date" id="statsTo" onchange="renderStatistics()">
+      <button class="ghost" onclick="clearStatsFilters()">Clear Filters</button>
+      <button class="ghost" onclick="printStatistics()">Print Statistics</button>
+    </div>
+
+    <div id="statsOutput"></div>
+  </section>
+
+  <!-- AMBULANCE -->
+  <section id="ambulance" style="display:none">
+    <h2>Ambulance — Add / Import / Export</h2>
+
+    <form id="ambulanceForm" class="no-print">
+      <input type="hidden" id="ambEditId">
+      <div class="row">
+        <input type="text" id="patientName" placeholder="Patient name" required>
+        <input type="text" id="patientAddress" placeholder="Patient address">
+        <input type="text" id="patientContact" placeholder="Contact number">
+      </div>
+      <div class="row">
+        <input type="date" id="pickDate" required>
+        <input type="time" id="pickTime" required>
+        <input type="text" id="pickPoint" placeholder="Pick up point" required>
+        <input type="text" id="destination" placeholder="Destination">
+      </div>
+      <div class="row">
+        <input type="text" id="patientCase" placeholder="Patient case">
+        <select id="driverSelect" style="flex:1"></select>
+      </div>
+      <div class="row" style="margin-top:8px;background:#f0f9ff;padding:8px;border-radius:6px">
+        <input type="text" id="encodedBy" placeholder="Encoded by (your name)" required style="flex:1">
+        <div style="flex:1;padding:8px;color:#666;font-size:13px">Date & time will be recorded automatically</div>
+      </div>
+      <div style="margin-top:8px">
+        <button class="btn" type="submit">Save Ambulance Trip</button>
+      </div>
+    </form>
+
+    <div class="controls no-print">
+      <button class="ghost" onclick="exportRecordsByType('ambulance')">Export JSON + Excel</button>
+      <input type="file" accept=".json" onchange="importAndReplace(event,'ambulance')">
+      <div style="margin-left:auto" class="small">Import will backup & replace all Ambulance records</div>
+    </div>
+
+    <div class="searchbar no-print">
+      <input type="text" id="ambSearch" placeholder="Search ambulance..." oninput="renderAmbTable()">
+      From: <input type="date" id="ambFrom" onchange="renderAmbTable()"> To: <input type="date" id="ambTo" onchange="renderAmbTable()">
+      <button class="ghost" onclick="clearAmbFilters()">Clear</button>
+    </div>
+
+    <div id="ambOutput" class="output"></div>
+  </section>
+
+  <!-- INCIDENT -->
+  <section id="incident" style="display:none">
+    <h2>Incident — Add / Import / Export</h2>
+
+    <form id="incidentForm" class="no-print">
+      <input type="hidden" id="incEditId">
+      <textarea id="incidentDesc" placeholder="Description" required></textarea>
+      <div class="row">
+        <input type="date" id="incidentDate" required>
+        <input type="time" id="incidentTime" required>
+        <input type="text" id="hospital" placeholder="Destination hospital">
+      </div>
+      <div class="row">
+        <div style="flex:1">
+          <div class="small">Victims</div>
+          <div id="victimList"><input type="text" placeholder="Victim name" required></div>
+          <button class="ghost" type="button" onclick="addVictim()">+ Victim</button>
+        </div>
+        <div style="flex:1">
+          <div class="small">Responders</div>
+          <div id="responderList"><input type="text" placeholder="Responder name" required></div>
+          <button class="ghost" type="button" onclick="addResponder()">+ Responder</button>
+        </div>
+      </div>
+      <textarea id="injuries" placeholder="Description of injuries"></textarea>
+      <textarea id="actions" placeholder="Actions taken"></textarea>
+      <div class="row" style="margin-top:8px;background:#f0f9ff;padding:8px;border-radius:6px">
+        <input type="text" id="incEncodedBy" placeholder="Encoded by (your name)" required style="flex:1">
+        <div style="flex:1;padding:8px;color:#666;font-size:13px">Date & time will be recorded automatically</div>
+      </div>
+      <div style="margin-top:8px"><button class="btn" type="submit">Save Incident</button></div>
+    </form>
+
+    <div class="controls no-print">
+      <button class="ghost" onclick="exportRecordsByType('incident')">Export JSON + Excel</button>
+      <input type="file" accept=".json" onchange="importAndReplace(event,'incident')">
+      <div style="margin-left:auto" class="small">Import will backup & replace all Incident records</div>
+    </div>
+
+    <div class="searchbar no-print">
+      <input type="text" id="incSearch" placeholder="Search incidents..." oninput="renderIncTable()">
+      From: <input type="date" id="incFrom" onchange="renderIncTable()"> To: <input type="date" id="incTo" onchange="renderIncTable()">
+      <button class="ghost" onclick="clearIncFilters()">Clear</button>
+    </div>
+
+    <div id="incOutput" class="output"></div>
+  </section>
+
+  <!-- GPS TRACKING -->
+  <section id="gps" style="display:none">
+    <h2>🗺 Live GPS Tracking</h2>
+    <p class="small" style="margin-bottom:12px">Drivers appear on the map when they open their check-in link and share their location. Send them the link via WhatsApp from the Drivers tab.</p>
+
+    <div class="gps-grid" id="driverStatusCards">
+      <div class="small" style="color:#aaa">No drivers are currently sharing their location.</div>
+    </div>
+
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap" class="no-print">
+      <button class="ghost" onclick="gpsMap && gpsMap.setView([10.3157,123.8854],12)">Center Map</button>
+      <button class="btn" style="background:#16a34a" onclick="refreshGPSMap()">🔄 Refresh</button>
+      <span class="small" id="gpsLastRefresh" style="color:#888"></span>
+    </div>
+
+    <div id="gpsMap"></div>
+    <div class="small" style="margin-top:6px;color:#aaa">Map data © OpenStreetMap contributors. Green = active now, Orange = last update &gt;5 min ago.</div>
+  </section>
+
+  <!-- USER GUIDE — rendered automatically from GUIDE_DATA below -->
+  <section id="guide" style="display:none">
+    <h2>📖 User Guide &amp; Documentation</h2>
+    <p class="small" style="margin-bottom:20px">Complete reference for all features and operations of the Emergency Records Hub.</p>
+    <div id="guideOutput"></div>
+  </section>
+
+  <style>
+    .guide-toc { background:#f8f8f8; border:1px solid #e2e2e2; border-radius:8px; padding:16px 20px; margin-bottom:28px; }
+    .guide-toc h3 { margin:0 0 10px; font-size:14px; color:#555; text-transform:uppercase; letter-spacing:.05em; }
+    .guide-toc ol { margin:0; padding-left:18px; column-count:2; column-gap:24px; }
+    .guide-toc li { margin-bottom:6px; }
+    .guide-toc a { color:var(--amb); text-decoration:none; font-size:13px; }
+    .guide-toc a:hover { text-decoration:underline; }
+    .guide-section { background:#fff; border:1px solid #e8e8e8; border-radius:8px; margin-bottom:20px; overflow:hidden; }
+    .guide-section-header { background:linear-gradient(90deg,#b30000 0%,#d32f2f 100%); color:#fff; padding:12px 18px; display:flex; align-items:center; gap:10px; }
+    .guide-section-header.blue  { background:linear-gradient(90deg,#1565c0 0%,#1976d2 100%); }
+    .guide-section-header.neutral { background:linear-gradient(90deg,#37474f 0%,#546e7a 100%); }
+    .guide-section-header.green { background:linear-gradient(90deg,#2e7d32 0%,#388e3c 100%); }
+    .guide-section-header h3 { margin:0; font-size:15px; }
+    .guide-section-header .guide-icon { font-size:20px; }
+    .guide-body { padding:16px 20px; }
+    .guide-body p { margin:0 0 10px; font-size:13.5px; line-height:1.6; color:#333; }
+    .guide-body ul, .guide-body ol { margin:0 0 12px; padding-left:20px; font-size:13.5px; line-height:1.7; color:#333; }
+    .guide-body li { margin-bottom:3px; }
+    .guide-step { display:flex; gap:12px; align-items:flex-start; margin-bottom:10px; }
+    .guide-step-num { background:var(--amb); color:#fff; border-radius:50%; width:24px; height:24px; min-width:24px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; margin-top:1px; }
+    .guide-step-num.blue  { background:#1565c0; }
+    .guide-step-num.green { background:#2e7d32; }
+    .guide-step-text { font-size:13.5px; line-height:1.6; color:#333; }
+    .guide-tip  { background:#fffbea; border-left:4px solid #f59e0b; border-radius:0 6px 6px 0; padding:10px 14px; margin:10px 0; font-size:13px; color:#555; }
+    .guide-tip strong  { color:#b45309; }
+    .guide-warn { background:#fef2f2; border-left:4px solid #ef4444; border-radius:0 6px 6px 0; padding:10px 14px; margin:10px 0; font-size:13px; color:#555; }
+    .guide-warn strong { color:#b91c1c; }
+    .guide-note { background:#f0f9ff; border-left:4px solid #0ea5e9; border-radius:0 6px 6px 0; padding:10px 14px; margin:10px 0; font-size:13px; color:#555; }
+    .guide-note strong { color:#0369a1; }
+    .guide-kbd  { display:inline-block; background:#f3f4f6; border:1px solid #d1d5db; border-radius:4px; padding:1px 6px; font-family:monospace; font-size:12px; color:#374151; }
+    .guide-table { width:100%; border-collapse:collapse; margin:10px 0 14px; font-size:13px; }
+    .guide-table th { background:#f3f4f6; text-align:left; padding:7px 10px; border:1px solid #e5e7eb; font-weight:600; color:#374151; }
+    .guide-table td { padding:7px 10px; border:1px solid #e5e7eb; color:#444; vertical-align:top; }
+    .guide-table tr:nth-child(even) td { background:#fafafa; }
+    @media(max-width:600px){ .guide-toc ol { column-count:1; } }
+  </style>
+
+  <script>
+  /* ================================================================
+     GUIDE_DATA — single source of truth for the User Guide.
+     To document a new feature, push one entry object here.
+     The renderer (renderGuide) auto-generates the TOC and sections.
+
+     Entry shape:
+     {
+       id:    'g-unique-id',          // anchor id (no spaces)
+       icon:  '🚑',                   // emoji shown in header
+       title: 'Section Title',        // shown in TOC and header
+       color: 'red|blue|green|neutral', // header colour (default: red)
+       content: [                     // ordered list of content blocks
+         { type:'p',    html:'...' },           // paragraph
+         { type:'step', html:'...', color:'red|blue|green' }, // numbered step
+         { type:'tip',  html:'...' },           // yellow callout
+         { type:'warn', html:'...' },           // red callout
+         { type:'note', html:'...' },           // blue callout
+         { type:'ul',   items:['html','html'] },// bullet list
+         { type:'table', cols:['H1','H2'], rows:[['cell','cell']] }
+       ]
+     }
+  ================================================================ */
+  const GUIDE_DATA = [
+    {
+      id:'g-overview', icon:'🏥', title:'App Overview', color:'neutral',
+      content:[
+        { type:'p', html:'The <strong>Emergency Records Hub</strong> is an operations tool for the Local Disaster Risk Reduction and Management Office (LDRRMO). It centralises ambulance trip tickets, incident reports, driver management, GPS tracking, and statistical reporting in a single real-time web application backed by Firebase Firestore.' },
+        { type:'p', html:'All data is stored in the cloud and syncs automatically across all devices viewing the app. No manual save is required — records appear instantly on every connected device when added.' },
+        { type:'tip', html:'<strong>Tip:</strong> Use the navigation bar at the top to switch between tabs. The active tab is highlighted in red.' }
+      ]
+    },
+    {
+      id:'g-allrecords', icon:'📋', title:'All Records Tab', color:'neutral',
+      content:[
+        { type:'p', html:'The default view. Shows every ambulance and incident record in a single unified table, sorted newest first.' },
+        { type:'table', cols:['Control','What it does'], rows:[
+          ['Search box','Live filter — type any text to narrow results across all fields (patient name, driver, ID, date, etc.).'],
+          ['From / To date pickers','Filter records within a date range. Leave blank to show all dates.'],
+          ['Print All Details','Opens a print-ready page with full details of every currently visible record.'],
+          ['Export Excel','Downloads a <code>.xlsx</code> spreadsheet of all currently filtered records.'],
+          ['Edit button','Loads the record into its form and saves as a new record on submission (original is preserved).'],
+          ['Print button','Prints a formatted trip ticket or incident report for that single record.'],
+          ['Delete button','Permanently removes the record from the database after confirmation.']
+        ]},
+        { type:'note', html:'<strong>Note:</strong> Ambulance records are shown with a red left border; incident records with a blue left border for quick visual separation.' }
+      ]
+    },
+    {
+      id:'g-ambulance', icon:'🚑', title:'Ambulance Tab', color:'red',
+      content:[
+        { type:'p', html:'Add, search, and manage ambulance trip tickets.' },
+        { type:'p', html:'<strong>Adding a new trip ticket:</strong>' },
+        { type:'step', color:'red', html:'Fill in Patient Name, Address, Contact Number, and Case/Diagnosis.' },
+        { type:'step', color:'red', html:'Set the Pickup Date and Time.' },
+        { type:'step', color:'red', html:'Enter the Pickup Point and Destination.' },
+        { type:'step', color:'red', html:'Select the Ambulance Driver from the dropdown (drivers must be added in the Drivers tab first).' },
+        { type:'step', color:'red', html:'Enter the Encoded By name, then click <strong>Add Record</strong>.' },
+        { type:'p', html:'When a record is saved, a notification toast appears with quick links to send the trip ticket to the driver via <strong>Viber</strong> or <strong>WhatsApp</strong>.' },
+        { type:'p', html:'<strong>Ambulance records table:</strong> Records appear below the form sorted with the latest (by date/time or most recent edit) on top. Use the Search, From, and To filters to narrow results.' },
+        { type:'tip', html:'<strong>Tip:</strong> Each record row has <strong>Viber</strong> and <strong>WA</strong> buttons that copy the full trip ticket text to your clipboard and open the chat with the driver — ready to paste and send.' },
+        { type:'p', html:'<strong>Edit History:</strong> If a record has been edited, a collapsible <em>History</em> toggle appears under the patient name showing each change, who made it, and when.' }
+      ]
+    },
+    {
+      id:'g-incident', icon:'🚨', title:'Incident Tab', color:'blue',
+      content:[
+        { type:'p', html:'Add and manage incident / accident reports.' },
+        { type:'p', html:'<strong>Adding an incident report:</strong>' },
+        { type:'step', color:'blue', html:'Enter the Incident Description.' },
+        { type:'step', color:'blue', html:'Set the Date and Time of the incident.' },
+        { type:'step', color:'blue', html:'Add victims — click <strong>+ Add Victim</strong> for more than one. Blank entries are ignored.' },
+        { type:'step', color:'blue', html:'Fill in Injuries, Actions Taken, Destination Hospital, and Responders.' },
+        { type:'step', color:'blue', html:'Enter the Encoded By name, then click <strong>Add Incident</strong>.' },
+        { type:'note', html:'<strong>Note:</strong> Victim and responder lists expand dynamically. Each input is an individual name. Blank entries are ignored on save.' }
+      ]
+    },
+    {
+      id:'g-drivers', icon:'🧑‍✈️', title:'Drivers Tab', color:'neutral',
+      content:[
+        { type:'p', html:'Maintain the directory of ambulance drivers. Drivers listed here appear in the driver dropdown on the Ambulance form.' },
+        { type:'p', html:'<strong>Adding a driver:</strong> Enter the driver\'s name and contact number, then click <strong>Add Driver</strong>. The contact number is used to generate WhatsApp / Viber notification links.' },
+        { type:'p', html:'<strong>GPS Check-in link:</strong> Each driver row has a <strong>Copy Link</strong> button that copies their unique GPS check-in URL. Share this link with the driver so they can share their live location when on a trip.' },
+        { type:'tip', html:'<strong>Tip:</strong> The GPS check-in link is also included automatically in the trip ticket message sent via the Viber / WA buttons on ambulance records.' }
+      ]
+    },
+    {
+      id:'g-applications', icon:'📬', title:'Applications Tab', color:'neutral',
+      content:[
+        { type:'p', html:'Receives ambulance scheduling requests submitted by the public through the patient-facing QR code form.' },
+        { type:'p', html:'When a member of the public scans the QR code or visits the patient form link, they fill out their details and submit. Their submission appears here as a pending application.' },
+        { type:'table', cols:['Action','What it does'], rows:[
+          ['Approve','Converts the application into a full ambulance trip ticket in the Ambulance tab.'],
+          ['Reject','Removes the application without creating a record.']
+        ]},
+        { type:'p', html:'The <strong>Applications</strong> nav button shows a red badge with the count of pending (unreviewed) submissions.' },
+        { type:'warn', html:'<strong>Important:</strong> Applications are not trip tickets. They must be reviewed and approved before they appear in the ambulance records.' }
+      ]
+    },
+    {
+      id:'g-gps', icon:'🗺️', title:'GPS Tracking Tab', color:'green',
+      content:[
+        { type:'p', html:'Live map showing the current location of drivers who are actively sharing their position.' },
+        { type:'p', html:'Drivers appear as map markers. A green badge means their location was updated within the last 5 minutes; an orange badge means their last update was more than 5 minutes ago.' },
+        { type:'p', html:'<strong>How it works:</strong>' },
+        { type:'step', color:'green', html:'Copy the driver\'s GPS check-in link from the Drivers tab.' },
+        { type:'step', color:'green', html:'Send the link to the driver via WhatsApp or Viber.' },
+        { type:'step', color:'green', html:'The driver opens the link on their phone and grants location permission.' },
+        { type:'step', color:'green', html:'Their location appears on the map in real time and updates automatically.' },
+        { type:'p', html:'Use the <strong>Center Map</strong> button to re-focus the map on your area. Use <strong>🔄 Refresh</strong> to force a manual location update.' },
+        { type:'note', html:'<strong>Note:</strong> Location sharing stops when the driver closes their browser tab. The marker will turn orange and eventually disappear.' }
+      ]
+    },
+    {
+      id:'g-statistics', icon:'📊', title:'Statistics Tab', color:'neutral',
+      content:[
+        { type:'p', html:'Generates a summary report of all records for any date range.' },
+        { type:'step', color:'red', html:'Set the <strong>From</strong> and <strong>To</strong> date fields (or leave blank for all-time).' },
+        { type:'step', color:'red', html:'Click <strong>Generate Statistics</strong>.' },
+        { type:'p', html:'The report shows:' },
+        { type:'ul', items:[
+          '<strong>Summary cards</strong> — total records, ambulance count, incident count, and busiest day.',
+          '<strong>Key metrics table</strong> — date range, average records per day, most used driver, and top encoder.',
+          '<strong>Top Encoders leaderboard</strong> — ranked list of staff by number of records entered.',
+          '<strong>Monthly Trend chart</strong> — line graph of ambulance vs. incident counts per month.',
+          '<strong>Record Type Distribution</strong> — doughnut chart showing ambulance vs. incident split.'
+        ]},
+        { type:'p', html:'Use <strong>Print Statistics</strong> to print the full report. Charts are replaced by a note in the printed version.' }
+      ]
+    },
+    {
+      id:'g-edit', icon:'✏️', title:'Editing Records', color:'neutral',
+      content:[
+        { type:'p', html:'Clicking <strong>Edit</strong> on any record loads its data back into the form for that record type.' },
+        { type:'warn', html:'<strong>Important — Edit saves as a new record:</strong> When you submit an edited record, a <em>brand-new record</em> is created in the database. The original record is preserved unchanged. The new record carries a full edit history and an internal link back to the original.' },
+        { type:'p', html:'This design ensures a complete audit trail — no data is ever overwritten or lost.' },
+        { type:'p', html:'The <strong>History</strong> toggle on each record row shows:' },
+        { type:'ul', items:[
+          'The date and time each edit was saved.',
+          'The name of the person who made the edit (from the Encoded By field).',
+          'A field-by-field diff showing the old value <span style="text-decoration:line-through;color:#999">crossed out</span> and the new value <span style="background:#e6fffa;color:#0694a2;font-weight:bold;padding:1px 4px;border-radius:3px">highlighted</span>.'
+        ]},
+        { type:'tip', html:'<strong>Tip:</strong> To cancel an edit in progress, simply navigate to a different tab. The form will reset when you return.' }
+      ]
+    },
+    {
+      id:'g-export', icon:'💾', title:'Export & Import', color:'neutral',
+      content:[
+        { type:'p', html:'<strong>Exporting records:</strong>' },
+        { type:'ul', items:[
+          '<strong>Export Excel (All Records tab)</strong> — downloads a <code>.xlsx</code> file of all currently filtered records (both ambulance and incident).',
+          '<strong>Export JSON + Excel (Ambulance / Incident tab)</strong> — downloads both a <code>.json</code> backup and a <code>.xlsx</code> spreadsheet for that record type only.'
+        ]},
+        { type:'p', html:'<strong>Importing records:</strong> Each type tab (Ambulance, Incident) has a file input. Select a previously exported <code>.json</code> file to import records.' },
+        { type:'warn', html:'<strong>Warning:</strong> Importing a JSON file <em>replaces</em> all existing records of that type with the contents of the file. This cannot be undone. Always export a backup first.' },
+        { type:'tip', html:'<strong>Tip:</strong> Use JSON export/import for full backups and bulk migration. Use Excel export for reporting and sharing with external stakeholders.' }
+      ]
+    },
+    {
+      id:'g-print', icon:'🖨️', title:'Printing', color:'neutral',
+      content:[
+        { type:'p', html:'The app supports printing individual records or all records at once.' },
+        { type:'table', cols:['Button','Location','What prints'], rows:[
+          ['Print','Each record row','A formatted trip ticket (ambulance) or incident report for that single record, ready for Letter-size paper.'],
+          ['Print All Details','All Records tab toolbar','A multi-record print of all currently visible (filtered) records in a condensed layout.'],
+          ['Print Statistics','Statistics tab','The full statistics report. Charts display as a note; view in the app for visual charts.']
+        ]},
+        { type:'tip', html:'<strong>Tip:</strong> Use the date filter before clicking Print All Details to print records for a specific period only.' }
+      ]
+    },
+    {
+      id:'g-notify', icon:'📲', title:'Driver Notifications', color:'green',
+      content:[
+        { type:'p', html:'Trip ticket details can be sent directly to the assigned driver via Viber or WhatsApp without leaving the app.' },
+        { type:'p', html:'<strong>On new record save:</strong> A notification toast appears with <strong>Send via Viber</strong> and <strong>Send via WhatsApp</strong> buttons. Clicking either copies the full trip ticket text to your clipboard and opens the driver\'s chat — just paste (<span class="guide-kbd">Ctrl+V</span>) and send.' },
+        { type:'p', html:'<strong>From the Ambulance records table:</strong> Every row with an assigned driver shows <strong>Viber</strong> and <strong>WA</strong> buttons that work the same way.' },
+        { type:'p', html:'The message sent to the driver includes:' },
+        { type:'ul', items:[
+          'Record ID, patient name, address, and contact number.',
+          'Pickup date, time, point, and destination.',
+          'Case / diagnosis.',
+          'Encoded by (staff name).',
+          'A personal GPS check-in link for the driver to share their location.'
+        ]},
+        { type:'note', html:'<strong>Note:</strong> The driver\'s contact number must be saved in the Drivers tab for the Viber / WA buttons to appear. Numbers are matched by name — ensure the driver name on the record matches exactly.' }
+      ]
+    }
+  ];
+
+  /* ================================================================
+     renderGuide() — builds the full guide HTML from GUIDE_DATA.
+     Called once on load and exposed as window.renderGuide so it can
+     be re-called after GUIDE_DATA is updated at runtime.
+  ================================================================ */
+  window.renderGuide = function(){
+    const colorClass = { red:'', blue:'blue', green:'green', neutral:'neutral' };
+
+    // Step counters per section (reset each section)
+    let stepCounters = {};
+
+    function renderItem(item, sectionId){
+      switch(item.type){
+        case 'p':
+          return `<p>${item.html}</p>`;
+        case 'step': {
+          stepCounters[sectionId] = (stepCounters[sectionId] || 0) + 1;
+          const n = stepCounters[sectionId];
+          const cls = item.color === 'blue' ? ' blue' : item.color === 'green' ? ' green' : '';
+          return `<div class="guide-step"><span class="guide-step-num${cls}">${n}</span><span class="guide-step-text">${item.html}</span></div>`;
+        }
+        case 'tip':  return `<div class="guide-tip">${item.html}</div>`;
+        case 'warn': return `<div class="guide-warn">${item.html}</div>`;
+        case 'note': return `<div class="guide-note">${item.html}</div>`;
+        case 'ul':
+          return `<ul>${item.items.map(i=>`<li>${i}</li>`).join('')}</ul>`;
+        case 'ol':
+          return `<ol>${item.items.map(i=>`<li>${i}</li>`).join('')}</ol>`;
+        case 'table': {
+          const ths = item.cols.map(c=>`<th>${c}</th>`).join('');
+          const trs = item.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+          return `<table class="guide-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+        }
+        default: return '';
+      }
+    }
+
+    // TOC
+    let toc = '<div class="guide-toc"><h3>Contents</h3><ol>';
+    GUIDE_DATA.forEach(entry=>{
+      toc += `<li><a href="#${entry.id}">${entry.title}</a></li>`;
+    });
+    toc += '</ol></div>';
+
+    // Sections
+    let sections = '';
+    GUIDE_DATA.forEach((entry, idx)=>{
+      stepCounters[entry.id] = 0;
+      const hdrClass = colorClass[entry.color] || '';
+      const body = entry.content.map(item=>renderItem(item, entry.id)).join('');
+      sections += `
+        <div class="guide-section" id="${entry.id}">
+          <div class="guide-section-header${hdrClass ? ' '+hdrClass : ''}">
+            <span class="guide-icon">${entry.icon}</span>
+            <h3>${idx+1} — ${entry.title}</h3>
+          </div>
+          <div class="guide-body">${body}</div>
+        </div>`;
+    });
+
+    document.getElementById('guideOutput').innerHTML = toc + sections;
+  };
+
+  // Render immediately (DOM is already parsed when this inline script runs)
+  window.renderGuide();
+  </script>
+</div>
+
+<div class="toast-list" id="toastList"></div>
+
+<script src="utils.js"></script>
+<script type="module">
+/* ---------------- Firebase imports ---------------- */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, where, getDocs, writeBatch, setDoc
+} from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+
+/* ========== FIREBASE CONFIG (user-provided) ========== */
+const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_API_KEY",
+  authDomain: "emergency-hub-e96a2.firebaseapp.com",
+  projectId: "emergency-hub-e96a2",
+  storageBucket: "emergency-hub-e96a2.firebasestorage.app",
+  messagingSenderId: "782965894975",
+  appId: "1:782965894975:web:cb9ec4de998ccfd9c22d8a",
+  measurementId: "G-6YXGWP5RBM"
+};
+/* =================================================== */
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const recordsCol = collection(db,'records');
+const appsCol = collection(db,'applications');
+
+/* ---------------- State ---------------- */
+let ambulanceRecords = [];
+let incidentRecords = [];
+let pendingApplications = [];
+let driverLocations = [];
+let currentAllView = 'table';
+let weekStart = null;
+let monthState = { year: new Date().getFullYear(), month: new Date().getMonth() };
+let statsCharts = {};
+let gpsMap = null;
+let gpsMarkers = {};
+window.gpsMap = null;
+
+/* ---------------- Toast helpers ---------------- */
+function createToast(message, type='success'){
+  const id = 't'+Date.now();
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type==='success'?'success':(type==='warn'?'warn':'error'));
+  el.id = id;
+  el.innerHTML = `<button class="close" onclick="dismissToast('${id}')">✖</button><div>${message}</div>`;
+  document.getElementById('toastList').appendChild(el);
+  return id;
+}
+window.createToast = createToast;
+window.dismissToast = id => { const el=document.getElementById(id); if(el) el.remove(); };
+
+/* ---------------- Navigation ---------------- */
+window.showSection = function(id){
+  // If moving to patient form, hide nav
+  if(id === 'patient_form') {
+    document.getElementById('mainNav').style.display = 'none';
+    document.querySelector('header').style.display = 'none';
+  } else {
+    document.getElementById('mainNav').style.display = 'flex';
+    document.querySelector('header').style.display = 'block';
+  }
+
+  document.querySelectorAll('#mainNav button').forEach(b=>b.classList.remove('active'));
+  const activeBtn = document.querySelector(`#mainNav button[onclick="showSection('${id}')"]`);
+  if(activeBtn) activeBtn.classList.add('active');
+  document.querySelectorAll('.wrap > section').forEach(s=>s.style.display='none');
+  const section = document.getElementById(id);
+  if(section) section.style.display = 'block';
+  if(id==='all') uiRender(currentAllView);
+  if(id==='ambulance') renderAmbTable();
+  if(id==='incident') renderIncTable();
+  if(id==='statistics') renderStatistics();
+  if(id==='drivers') renderDrivers();
+  if(id==='applications') {
+    renderPendingApplications();
+    generateRequestQR();
+  }
+  if(id==='guide') renderGuide();
+  if(id==='gps') {
+    initGPSMap();
+    renderGPSDriverCards();
+    startGPSAutoRefresh();
+  } else {
+    stopGPSAutoRefresh();
+  }
+  window.scrollTo({top:0,behavior:'smooth'});
+};
+
+// Deep linking and routing
+function handleRouting() {
+  const hash = window.location.hash;
+  if(hash === '#patient_form') {
+    showSection('patient_form');
+  } else {
+    // Default or other sections
+    const sectionId = hash.replace('#', '') || 'all';
+    if(document.getElementById(sectionId)) showSection(sectionId);
+    else showSection('all');
+  }
+}
+window.addEventListener('hashchange', handleRouting);
+window.addEventListener('load', handleRouting);
+
+/* ---------------- Realtime listener ---------------- */
+onSnapshot(recordsCol, snap=>{
+  ambulanceRecords = [];
+  incidentRecords = [];
+  snap.forEach(d=>{
+    const r = { id: d.id, ...d.data() };
+    if(r.type === 'incident') incidentRecords.push(r);
+    else ambulanceRecords.push(r);
+  });
+  // Sort caches for convenience
+  const sortFn = (a,b)=>{
+    if(a.date === b.date) return (a.time||'').localeCompare(b.time||'');
+    return (b.date||'').localeCompare(a.date||'');
+  };
+  ambulanceRecords.sort(sortFn);
+  incidentRecords.sort(sortFn);
+  updateUpcomingAlerts();
+  uiRender(currentAllView);
+  renderAmbTable();
+  renderIncTable();
+  if(document.getElementById('statistics').style.display === 'block') renderStatistics();
+  if(document.getElementById('drivers').style.display === 'block') renderDrivers();
+});
+
+/* ---------------- Applications Listener ---------------- */
+onSnapshot(appsCol, snap => {
+  pendingApplications = [];
+  snap.forEach(d => pendingApplications.push({id: d.id, ...d.data()}));
+  const count = pendingApplications.length;
+  const badge = document.getElementById('pendingCount');
+  if(badge) {
+    badge.innerText = count;
+    badge.style.display = count > 0 ? 'inline-block' : 'none';
+  }
+  if(count > 0 && document.visibilityState === 'visible') {
+    // Basic browser notification/alert if not on the applications tab
+    if(document.getElementById('applications').style.display !== 'block') {
+       // Optional: could add a toast here
+    }
+  }
+  if(document.getElementById('applications').style.display === 'block') renderPendingApplications();
+});
+
+function renderPendingApplications() {
+  if(!pendingApplications.length) {
+    document.getElementById('pendingApplicationsOutput').innerHTML = '<div class="small">No pending applications</div>';
+    return;
+  }
+  let html = '<table><thead><tr><th>Patient Details</th><th>Schedule</th><th>Reason & Route</th><th>Actions</th></tr></thead><tbody>';
+  pendingApplications.forEach(a => {
+    html += `<tr>
+      <td>
+        <strong>${esc(a.name)}</strong><br>
+        <span class="small">📞 ${esc(a.contact)}</span><br>
+        <span class="small">🏠 ${esc(a.address)}</span>
+      </td>
+      <td>
+        📅 ${a.date}<br>
+        ⏰ ${a.time}
+      </td>
+      <td>
+        <strong>Route:</strong> ${esc(a.point)} → ${esc(a.destination)}<br>
+        <strong>Case:</strong> ${esc(a.case)}
+      </td>
+      <td class="flex">
+        <button class="btn" style="background:#16a34a" onclick="approveApplication('${a.id}')">Approve</button>
+        <button class="ghost" onclick="rescheduleApplication('${a.id}')">Reschedule</button>
+        <button class="ghost" style="color:red" onclick="deleteApplication('${a.id}')">Deny</button>
+      </td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('pendingApplicationsOutput').innerHTML = html;
+}
+
+window.approveApplication = async function(id) {
+  const a = pendingApplications.find(x => x.id === id);
+  if(!a) return;
+  const driver = prompt("Enter driver name for this trip:");
+  if(driver === null) return;
+  const encoder = prompt("Your name (Encoder):");
+  if(!encoder) return;
+  
+  const ph = getPhilippineDateTime();
+  const payload = {
+    type: 'ambulance',
+    name: a.name,
+    address: a.address,
+    contact: a.contact,
+    date: a.date,
+    time: a.time,
+    point: a.point,
+    destination: a.destination,
+    case: a.case,
+    driver: driver,
+    encoded_by: encoder,
+    date_encoded: ph.date,
+    time_encoded: ph.time
+  };
+  
+  try {
+    await addDoc(recordsCol, payload);
+    await deleteDoc(doc(db, 'applications', id));
+    createToast('Application approved and trip scheduled', 'success');
+  } catch(err) { createToast('Approval failed: '+err.message, 'error'); }
+};
+
+window.rescheduleApplication = async function(id) {
+  const a = pendingApplications.find(x => x.id === id);
+  if(!a) return;
+  const newDate = prompt("Enter new date (YYYY-MM-DD):", a.date);
+  if(!newDate) return;
+  const newTime = prompt("Enter new time (HH:MM):", a.time);
+  if(!newTime) return;
+  
+  try {
+    await updateDoc(doc(db, 'applications', id), { date: newDate, time: newTime });
+    createToast('Application rescheduled', 'success');
+  } catch(err) { createToast('Reschedule failed: '+err.message, 'error'); }
+};
+
+window.deleteApplication = async function(id) {
+  if(!confirm('Deny and delete this application?')) return;
+  try { await deleteDoc(doc(db, 'applications', id)); createToast('Application denied', 'success'); }
+  catch(err) { createToast('Action failed: '+err.message, 'error'); }
+};
+
+function generateRequestQR() {
+  const qrDiv = document.getElementById('qrcode');
+  if(!qrDiv) return;
+  qrDiv.innerHTML = '';
+  // Construct URL with #patient_form to directly open the form
+  const url = window.location.href.split('?')[0].split('#')[0] + '#patient_form';
+  new QRCode(qrDiv, { text: url, width: 128, height: 128 });
+  document.getElementById('formUrlText').innerText = url;
+}
+
+document.getElementById('publicPatientRequestForm')?.addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const payload = {
+    name: document.getElementById('pub_p_name').value.trim(),
+    contact: document.getElementById('pub_p_contact').value.trim(),
+    address: document.getElementById('pub_p_address').value.trim(),
+    date: document.getElementById('pub_p_date').value,
+    time: document.getElementById('pub_p_time').value,
+    point: document.getElementById('pub_p_point').value.trim(),
+    destination: document.getElementById('pub_p_destination').value.trim(),
+    case: document.getElementById('pub_p_case').value.trim(),
+    submitted_at: new Date().toISOString()
+  };
+  try {
+    await addDoc(appsCol, payload);
+    alert('Application submitted successfully! Our dispatcher will review your request.');
+    e.target.reset();
+  } catch(err) { createToast('Submission failed: '+err.message, 'error'); }
+});
+
+document.getElementById('patientRequestForm')?.addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const payload = {
+    name: document.getElementById('p_name').value.trim(),
+    contact: document.getElementById('p_contact').value.trim(),
+    address: document.getElementById('p_address').value.trim(),
+    date: document.getElementById('p_date').value,
+    time: document.getElementById('p_time').value,
+    point: document.getElementById('p_point').value.trim(),
+    destination: document.getElementById('p_destination').value.trim(),
+    case: document.getElementById('p_case').value.trim(),
+    submitted_at: new Date().toISOString()
+  };
+  try {
+    await addDoc(appsCol, payload);
+    createToast('Application submitted successfully!', 'success');
+    e.target.reset();
+  } catch(err) { createToast('Submission failed: '+err.message, 'error'); }
+});
+
+/* ---------------- Drivers Management ---------------- */
+let driverDirectory = [];
+onSnapshot(collection(db,'drivers'), snap => {
+  driverDirectory = [];
+  snap.forEach(d => driverDirectory.push({id: d.id, ...d.data()}));
+  updateDriverDropdowns();
+  if(document.getElementById('drivers').style.display === 'block') renderDrivers();
+});
+
+/* ---------------- GPS Tracking / Driver Locations ---------------- */
+const locationsCol = collection(db, 'driver_locations');
+
+onSnapshot(locationsCol, snap => {
+  driverLocations = [];
+  snap.forEach(d => driverLocations.push({ id: d.id, ...d.data() }));
+
+  // Update active badge on nav
+  const badge = document.getElementById('gpsActiveCount');
+  if(badge){
+    badge.innerText = driverLocations.length;
+    badge.style.display = driverLocations.length > 0 ? 'inline-block' : 'none';
+  }
+
+  // Refresh map/cards if GPS section is visible
+  if(document.getElementById('gps').style.display === 'block'){
+    renderGPSDriverCards();
+    updateGPSMarkers();
+  }
+});
+
+function initGPSMap(){
+  if(gpsMap) {
+    setTimeout(()=>gpsMap.invalidateSize(), 100);
+    updateGPSMarkers();
+    return;
+  }
+  // Default center: Cebu City, Philippines — adjust if needed
+  gpsMap = L.map('gpsMap').setView([10.3157, 123.8854], 12);
+  window.gpsMap = gpsMap;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(gpsMap);
+  updateGPSMarkers();
+}
+
+function updateGPSMarkers(){
+  if(!gpsMap) return;
+  const now = Date.now();
+  const activeDrivers = driverLocations.filter(d => d.active !== false && d.lat && d.lng);
+
+  // Remove markers for drivers no longer active
+  Object.keys(gpsMarkers).forEach(id => {
+    if(!activeDrivers.find(d => d.id === id)){
+      gpsMap.removeLayer(gpsMarkers[id]);
+      delete gpsMarkers[id];
+    }
+  });
+
+  const bounds = [];
+  activeDrivers.forEach(d => {
+    if(!d.lat || !d.lng) return;
+    bounds.push([d.lat, d.lng]);
+    const ageMs = now - new Date(d.timestamp).getTime();
+    const isStale = ageMs > 5 * 60 * 1000; // > 5 minutes
+    const color = isStale ? '#f59e0b' : '#16a34a';
+
+    const icon = L.divIcon({
+      html: `<div style="background:${color};width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;">
+               <span style="font-size:11px;">🚑</span>
+             </div>`,
+      className: '',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    const popupHtml = `<strong>${esc(d.driverName)}</strong><br>
+      Updated: ${ageLabel(ageMs)}<br>
+      Accuracy: ±${d.accuracy || '?'}m<br>
+      <a href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" style="color:#0b63c4">Open in Google Maps</a>`;
+
+    if(gpsMarkers[d.id]){
+      gpsMarkers[d.id].setLatLng([d.lat, d.lng]);
+      gpsMarkers[d.id].setIcon(icon);
+      gpsMarkers[d.id].setPopupContent(popupHtml);
+    } else {
+      const marker = L.marker([d.lat, d.lng], { icon }).addTo(gpsMap);
+      marker.bindPopup(popupHtml);
+      gpsMarkers[d.id] = marker;
+    }
+  });
+
+  // Auto-fit map to show all active drivers
+  if(bounds.length === 1){
+    gpsMap.setView(bounds[0], Math.max(gpsMap.getZoom(), 15));
+  } else if(bounds.length > 1){
+    gpsMap.fitBounds(bounds, { padding: [40, 40] });
+  }
+}
+
+function ageLabel(ms){
+  if(ms < 10000)    return 'just now';
+  if(ms < 60000)    return Math.round(ms/1000) + 's ago';
+  if(ms < 3600000)  return Math.round(ms/60000) + ' min ago';
+  return Math.round(ms/3600000) + 'h ago';
+}
+
+function renderGPSDriverCards(){
+  const container = document.getElementById('driverStatusCards');
+  if(!container) return;
+  const active = driverLocations.filter(d => d.active !== false && d.lat && d.lng);
+  if(!active.length){
+    container.innerHTML = '<div class="small" style="color:#aaa">No drivers are currently sharing their location.</div>';
+    return;
+  }
+  const now = Date.now();
+  container.innerHTML = active.map(d => {
+    const ageMs    = now - new Date(d.timestamp).getTime();
+    const isStale  = ageMs > 2 * 60 * 1000;
+    const dotClass = isStale ? 'stale' : '';
+    const label    = ageLabel(ageMs);
+    const freshBadge = !isStale ? `<span style="background:#16a34a;color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin-left:4px;">LIVE</span>` : `<span style="background:#f59e0b;color:#fff;font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin-left:4px;">STALE</span>`;
+    return `<div class="driver-pin-card">
+      <div class="pin-dot ${dotClass}"></div>
+      <div>
+        <div style="font-weight:700">${esc(d.driverName)}${freshBadge}</div>
+        <div class="small">Updated: ${label} · ±${d.accuracy||'?'}m</div>
+        <a href="https://www.google.com/maps?q=${d.lat},${d.lng}" target="_blank" class="small" style="color:#0b63c4">Open in Google Maps</a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.refreshGPSMap = function(){
+  updateGPSMarkers();
+  renderGPSDriverCards();
+  document.getElementById('gpsLastRefresh').textContent = 'Refreshed: ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila'});
+};
+
+let gpsAutoRefreshId = null;
+function startGPSAutoRefresh(){
+  stopGPSAutoRefresh();
+  gpsAutoRefreshId = setInterval(() => {
+    renderGPSDriverCards();
+    updateGPSMarkers();
+    const el = document.getElementById('gpsLastRefresh');
+    if(el) el.textContent = 'Live · ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila'});
+  }, 5000);
+}
+function stopGPSAutoRefresh(){
+  if(gpsAutoRefreshId){ clearInterval(gpsAutoRefreshId); gpsAutoRefreshId = null; }
+}
+
+function getCheckinUrl(driver) {
+  const base = window.location.href.split('?')[0].split('#')[0].replace(/[^/]*$/, '');
+  return `${base}driver_checkin.html?name=${encodeURIComponent(driver.name)}&id=${encodeURIComponent(driver.id)}`;
+}
+
+function updateDriverDropdowns(){
+  // Ambulance form driver selector
+  const dropdown = document.getElementById('driverSelect');
+  if(dropdown){
+    const current = dropdown.value;
+    dropdown.innerHTML = '<option value="">-- Select Driver --</option>' +
+      driverDirectory.map(d => `<option value="${esc(d.name)}">${esc(d.name)} (${esc(d.contact)})</option>`).join('');
+    dropdown.value = current;
+  }
+  // All Records driver filter
+  const driverFilter = document.getElementById('allDriverFilter');
+  if(driverFilter){
+    const currentFilter = driverFilter.value;
+    driverFilter.innerHTML = '<option value="">All Drivers</option>' +
+      driverDirectory.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('');
+    driverFilter.value = currentFilter;
+  }
+}
+
+window.renderDrivers = function(){
+  let html = '<table><thead><tr><th>Name</th><th>Contact</th><th>GPS Status</th><th>Actions</th></tr></thead><tbody>';
+  driverDirectory.forEach(d => {
+    const checkinUrl = getCheckinUrl(d);
+    const waLocMsg = `Hi ${d.name}, please open this link to share your location with the LDRRMO dispatch center: ${checkinUrl}`;
+    const waLocUrl = `https://wa.me/${d.contact.replace(/\D/g,'')}?text=${encodeURIComponent(waLocMsg)}`;
+    const viberLocUrl = `viber://chat?number=${d.contact.replace(/\D/g,'')}&draft=${encodeURIComponent(waLocMsg)}`;
+
+    const liveData = driverLocations.find(loc => loc.id === d.id);
+    let gpsStatus = '<span class="small" style="color:#aaa">Offline</span>';
+    if(liveData){
+      const ageMs = Date.now() - new Date(liveData.timestamp).getTime();
+      const mins = Math.round(ageMs / 60000);
+      const isStale = ageMs > 5 * 60 * 1000;
+      gpsStatus = `<span style="color:${isStale?'#f59e0b':'#16a34a'};font-weight:700">${isStale?'⚠':'🟢'} ${mins < 1 ? 'Just now' : mins + ' min ago'}</span>`;
+    }
+
+    html += `<tr>
+      <td>${esc(d.name)}</td>
+      <td>${esc(d.contact)}</td>
+      <td>${gpsStatus}</td>
+      <td class="flex">
+        <button class="ghost" style="color:#25d366;font-weight:bold" title="Send GPS link via WhatsApp" onclick="navigator.clipboard.writeText('${waLocMsg.replace(/'/g,"\\'").replace(/\n/g,'\\n')}').then(()=>window.open('${waLocUrl}','_blank'))">📍 WA</button>
+        <button class="ghost" style="color:#7360f2;font-weight:bold" title="Send GPS link via Viber" onclick="navigator.clipboard.writeText('${waLocMsg.replace(/'/g,"\\'").replace(/\n/g,'\\n')}').then(()=>{ window.location.href='${viberLocUrl}'; })">📍 Viber</button>
+        <button class="ghost" onclick="navigator.clipboard.writeText('${checkinUrl.replace(/'/g,"\\'")}');createToast('Link copied!','success')" title="Copy check-in link">Copy Link</button>
+        <button class="ghost" onclick="deleteDriver('${d.id}')">Delete</button>
+      </td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('driversOutput').innerHTML = html;
+};
+
+window.deleteDriver = async function(id){
+  if(!confirm('Delete this driver?')) return;
+  try { await deleteDoc(doc(db, 'drivers', id)); createToast('Driver removed', 'success'); }
+  catch(err){ createToast('Delete failed: '+err.message, 'error'); }
+};
+
+document.getElementById('driverForm')?.addEventListener('submit', async function(e){
+  e.preventDefault();
+  const name = document.getElementById('driverNameInput').value.trim();
+  const contact = document.getElementById('driverContactInput').value.trim();
+  try {
+    await addDoc(collection(db, 'drivers'), { name, contact });
+    createToast('Driver added', 'success');
+    e.target.reset();
+  } catch(err) { createToast('Save failed: '+err.message, 'error'); }
+});
+
+/* ---------------- Utilities ---------------- */
+function updateUpcomingAlerts(){
+  const container = document.getElementById('alertsContainer');
+  const list = document.getElementById('upcomingTripsList');
+  if(!container || !list) return;
+
+  const ph = getPhilippineDateTime();
+  const nowStr = `${ph.date}T${ph.time}`;
+  const nowTime = new Date(ph.date + 'T' + ph.time).getTime();
+  const limitTime = nowTime + (24 * 60 * 60 * 1000); // 24 hours from now
+
+  const upcoming = ambulanceRecords.filter(r => {
+    if(!r.date || !r.time) return false;
+    const tripTime = new Date(r.date + 'T' + r.time).getTime();
+    return tripTime >= nowTime && tripTime <= limitTime;
+  }).sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
+
+  if(upcoming.length === 0){
+    container.style.display = 'none';
+    return;
+  }
+
+  container.style.display = 'block';
+  list.innerHTML = upcoming.map(r => {
+    const tripTime = new Date(r.date + 'T' + r.time).getTime();
+    const diffMin = Math.round((tripTime - nowTime) / 60000);
+    const isSoon = diffMin <= 60;
+    
+    return `
+      <div style="background:#fff; padding:10px; border-radius:6px; border-left:4px solid ${isSoon ? '#dc3545' : '#ffc107'}; box-shadow:0 1px 3px rgba(0,0,0,0.1); ${isSoon ? 'animation: pulse-border 2s infinite;' : ''}">
+        <div style="font-weight:700; font-size:14px; color:#333;">${esc(r.name)}</div>
+        <div style="font-size:12px; color:#666; margin:4px 0;">
+          <strong>${r.date} @ ${r.time}</strong> (${diffMin} min away)
+        </div>
+        <div style="font-size:11px; color:#888;">From: ${esc(r.point)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Add animation to CSS
+const style = document.createElement('style');
+style.innerHTML = `
+  @keyframes pulse-border {
+    0% { border-left-color: #dc3545; }
+    50% { border-left-color: #ffc107; }
+    100% { border-left-color: #dc3545; }
+  }
+`;
+document.head.appendChild(style);
+
+function esc(s){ return (s||'').toString().replace(/[&<>]/g, t=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[t])); }
+function timestampedName(prefix, type){
+  const d=new Date(); const pad=n=>String(n).padStart(2,'0');
+  return `${prefix}_${type}_backup_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+}
+
+function getPhilippineDateTime(){
+  const now = new Date();
+  const phDate = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }); // YYYY-MM-DD
+  const phTime = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour12: false }).substring(0,5); // HH:MM
+  return { date: phDate, time: phTime };
+}
+
+/* ---------------- Save handlers (permanent single listeners) ---------------- */
+/* Ambulance form */
+document.getElementById('ambulanceForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const editId = document.getElementById('ambEditId').value;
+  const encodedBy = document.getElementById('encodedBy').value.trim();
+  
+  const payload = {
+    type: 'ambulance',
+    name: document.getElementById('patientName').value.trim(),
+    address: document.getElementById('patientAddress').value.trim() || "",
+    contact: document.getElementById('patientContact').value.trim() || "",
+    date: document.getElementById('pickDate').value,
+    time: document.getElementById('pickTime').value,
+    point: document.getElementById('pickPoint').value.trim(),
+    destination: document.getElementById('destination').value.trim() || "",
+    case: document.getElementById('patientCase').value.trim() || "",
+    driver: document.getElementById('driverSelect').value.trim() || "",
+    encoded_by: encodedBy || ""
+  };
+  
+  // Track edit history
+  if(editId){
+    const oldRec = ambulanceRecords.find(r=>r.id===editId);
+    if(oldRec){
+      const history = oldRec.edit_history || [];
+      const phDT = getPhilippineDateTime();
+      const changes = {};
+      for(const key in payload){
+        if(payload[key] !== oldRec[key] && key !== 'type'){
+          changes[key] = { from: oldRec[key], to: payload[key] };
+        }
+      }
+      if(Object.keys(changes).length > 0){
+        history.push({
+          timestamp: `${phDT.date} ${phDT.time}`,
+          editor: encodedBy,
+          changes: changes
+        });
+        payload.edit_history = history;
+      }
+    }
+  }
+
+  // Always set encoded date/time (new record either way)
+  const phDTAmb = getPhilippineDateTime();
+  payload.date_encoded = phDTAmb.date;
+  payload.time_encoded = phDTAmb.time;
+
+  // If editing, link back to the original record
+  if(editId) payload.original_id = editId;
+
+  if(!editId){
+    // Notification logic (new records only)
+    const selectedDriver = driverDirectory.find(d => d.name === payload.driver);
+    if(selectedDriver && selectedDriver.contact){
+      const checkinLink = getCheckinUrl(selectedDriver);
+      const msg = `LDRRMO EMERGENCY HUB TRIP TICKET\n\nRecord ID: New Record\nPatient: ${payload.name}\nAddress: ${payload.address}\nContact: ${payload.contact}\nDate: ${payload.date}\nTime: ${payload.time}\nPickup Point: ${payload.point}\nDestination: ${payload.destination}\nCase: ${payload.case}\nDriver: ${payload.driver}\n\nEncoded By: ${payload.encoded_by}\n\n📍 SHARE YOUR LOCATION:\n${checkinLink}`;
+      const waUrl = `https://wa.me/${selectedDriver.contact.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}`;
+      const viberUrl = `viber://chat?number=${selectedDriver.contact.replace(/\D/g,'')}&draft=${encodeURIComponent(msg)}`;
+      createToast(`
+        <div style="color:#333; margin-bottom:8px;"><strong>Notification for ${esc(selectedDriver.name)}</strong></div>
+        <div style="margin-bottom:8px; font-size:11px; color:#666;">Trip ticket details have been copied to your clipboard. Simply paste (Ctrl+V) in the chat.</div>
+        <div style="display:flex; gap:8px;">
+          <a href="${viberUrl}" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}')" style="background:#7360f2; color:#fff; padding:6px 12px; border-radius:4px; text-decoration:none; font-size:12px; flex:1; text-align:center; font-weight:bold;">Send via Viber</a>
+          <a href="${waUrl}" target="_blank" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}')" style="background:#25d366; color:#fff; padding:6px 12px; border-radius:4px; text-decoration:none; font-size:12px; flex:1; text-align:center; font-weight:bold;">Send via WhatsApp</a>
+        </div>
+      `, 'warn');
+    }
+  }
+  
+  try{
+    await addDoc(recordsCol, payload);
+    createToast(editId ? 'Ambulance saved as new record' : 'Ambulance added','success');
+    document.getElementById('ambEditId').value = '';
+    e.target.reset();
+  }catch(err){ console.error(err); createToast('Save failed: '+err.message,'error'); }
+});
+
+/* Incident form */
+document.getElementById('incidentForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const editId = document.getElementById('incEditId').value;
+  const encodedBy = document.getElementById('incEncodedBy').value.trim();
+  const victims = Array.from(document.querySelectorAll('#victimList input')).map(i=>i.value).filter(Boolean);
+  const responders = Array.from(document.querySelectorAll('#responderList input')).map(i=>i.value).filter(Boolean);
+  
+  const payload = {
+    type: 'incident',
+    desc: document.getElementById('incidentDesc').value.trim(),
+    date: document.getElementById('incidentDate').value,
+    time: document.getElementById('incidentTime').value,
+    victims,
+    injuries: document.getElementById('injuries').value.trim() || "",
+    responders,
+    actions: document.getElementById('actions').value.trim() || "",
+    hospital: document.getElementById('hospital').value.trim() || "",
+    encoded_by: encodedBy || ""
+  };
+  
+  // Track edit history
+  if(editId){
+    const oldRec = incidentRecords.find(r=>r.id===editId);
+    if(oldRec){
+      const history = oldRec.edit_history || [];
+      const phDT = getPhilippineDateTime();
+      const changes = {};
+      for(const key in payload){
+        // Deep compare arrays for victims/responders
+        if(Array.isArray(payload[key])){
+          if(JSON.stringify(payload[key]) !== JSON.stringify(oldRec[key])){
+            changes[key] = { from: oldRec[key], to: payload[key] };
+          }
+        } else if(payload[key] !== oldRec[key] && key !== 'type'){
+          changes[key] = { from: oldRec[key], to: payload[key] };
+        }
+      }
+      if(Object.keys(changes).length > 0){
+        history.push({
+          timestamp: `${phDT.date} ${phDT.time}`,
+          editor: encodedBy,
+          changes: changes
+        });
+        payload.edit_history = history;
+      }
+    }
+  }
+
+  // Always set encoded date/time (new record either way)
+  const phDTInc = getPhilippineDateTime();
+  payload.date_encoded = phDTInc.date;
+  payload.time_encoded = phDTInc.time;
+
+  // If editing, link back to the original record
+  if(editId) payload.original_id = editId;
+
+  try{
+    await addDoc(recordsCol, payload);
+    createToast(editId ? 'Incident saved as new record' : 'Incident added','success');
+    document.getElementById('incEditId').value = '';
+    e.target.reset();
+    document.getElementById('victimList').innerHTML = '<input type="text" placeholder="Victim name" required>';
+    document.getElementById('responderList').innerHTML = '<input type="text" placeholder="Responder name" required>';
+  }catch(err){ console.error(err); createToast('Save failed: '+err.message,'error'); }
+});
+
+/* Add victim / responder */
+window.addVictim = ()=> document.getElementById('victimList').insertAdjacentHTML('beforeend','<input type="text" placeholder="Victim name">');
+window.addResponder = ()=> document.getElementById('responderList').insertAdjacentHTML('beforeend','<input type="text" placeholder="Responder name">');
+
+/* ---------------- Statistics ---------------- */
+window.renderStatistics = function(){
+  const from = document.getElementById('statsFrom')?.value;
+  const to = document.getElementById('statsTo')?.value;
+  
+  let ambRecords = ambulanceRecords;
+  let incRecords = incidentRecords;
+  
+  // Apply date filters
+  if(from || to){
+    ambRecords = ambulanceRecords.filter(r=>{
+      if(from && r.date && r.date < from) return false;
+      if(to && r.date && r.date > to) return false;
+      return true;
+    });
+    incRecords = incidentRecords.filter(r=>{
+      if(from && r.date && r.date < from) return false;
+      if(to && r.date && r.date > to) return false;
+      return true;
+    });
+  }
+  
+  const totalRecords = ambRecords.length + incRecords.length;
+  const totalAmb = ambRecords.length;
+  const totalInc = incRecords.length;
+  
+  // Calculate date range
+  const allDates = [...ambRecords, ...incRecords].map(r=>r.date).filter(Boolean).sort();
+  const firstDate = allDates[0] || 'N/A';
+  const lastDate = allDates[allDates.length-1] || 'N/A';
+  
+  // Calculate busiest date
+  const dateCount = {};
+  [...ambRecords, ...incRecords].forEach(r=>{ if(r.date) dateCount[r.date] = (dateCount[r.date]||0)+1; });
+  const busiestDate = Object.keys(dateCount).sort((a,b)=>dateCount[b]-dateCount[a])[0] || 'N/A';
+  const busiestCount = dateCount[busiestDate] || 0;
+  
+  // Monthly trends
+  const monthlyData = {};
+  [...ambRecords, ...incRecords].forEach(r=>{
+    if(r.date){
+      const month = r.date.substring(0,7); // YYYY-MM
+      if(!monthlyData[month]) monthlyData[month] = { amb: 0, inc: 0 };
+      if(r.type === 'ambulance') monthlyData[month].amb++;
+      else monthlyData[month].inc++;
+    }
+  });
+  
+  const months = Object.keys(monthlyData).sort();
+  
+  // Encoder statistics
+  const encoderCount = {};
+  [...ambRecords, ...incRecords].forEach(r=>{
+    if(r.encoded_by) encoderCount[r.encoded_by] = (encoderCount[r.encoded_by]||0)+1;
+  });
+  const topEncoders = Object.entries(encoderCount).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  
+  let html = `
+    <div class="stat-grid">
+      <div class="stat-item total">
+        <div class="stat-value">${totalRecords}</div>
+        <div class="stat-label">Total Records</div>
+      </div>
+      <div class="stat-item ambulance">
+        <div class="stat-value">${totalAmb}</div>
+        <div class="stat-label">Ambulance Trips</div>
+      </div>
+      <div class="stat-item incident">
+        <div class="stat-value">${totalInc}</div>
+        <div class="stat-label">Incidents</div>
+      </div>
+    </div>
+    
+    <div class="stat-card">
+      <h3 style="margin-top:0">Key Metrics</h3>
+      <table>
+        <tr><td style="font-weight:700">Date Range</td><td>${firstDate} to ${lastDate}</td></tr>
+        <tr><td style="font-weight:700">Busiest Date</td><td>${busiestDate} (${busiestCount} records)</td></tr>
+        <tr><td style="font-weight:700">Average Records/Day</td><td>${allDates.length > 0 ? (totalRecords / new Set(allDates).size).toFixed(1) : 0}</td></tr>
+        <tr><td style="font-weight:700">Ambulance vs Incident</td><td>${totalRecords > 0 ? ((totalAmb/totalRecords)*100).toFixed(1) : 0}% Ambulance, ${totalRecords > 0 ? ((totalInc/totalRecords)*100).toFixed(1) : 0}% Incident</td></tr>
+      </table>
+    </div>
+    
+    <div class="stat-card">
+      <h3 style="margin-top:0">Top Encoders</h3>
+      <table>
+        <thead><tr><th>Encoder Name</th><th>Records Encoded</th></tr></thead>
+        <tbody>
+  `;
+  
+  if(topEncoders.length > 0){
+    topEncoders.forEach(([name, count])=>{
+      html += `<tr><td>${esc(name)}</td><td>${count}</td></tr>`;
+    });
+  } else {
+    html += '<tr><td colspan="2" class="small">No encoder data available</td></tr>';
+  }
+  
+  html += `
+        </tbody>
+      </table>
+    </div>
+    
+    <div class="stat-card">
+      <h3 style="margin-top:0">Monthly Trends</h3>
+      <div class="chart-container">
+        <canvas id="monthlyChart"></canvas>
+      </div>
+    </div>
+    
+    <div class="stat-card">
+      <h3 style="margin-top:0">Record Type Distribution</h3>
+      <div class="chart-container" style="height:250px">
+        <canvas id="typeChart"></canvas>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById('statsOutput').innerHTML = html;
+  
+  // Destroy old charts
+  if(statsCharts.monthly){ statsCharts.monthly.destroy(); statsCharts.monthly = null; }
+  if(statsCharts.type){ statsCharts.type.destroy(); statsCharts.type = null; }
+
+  // Guard: Chart.js must be loaded
+  if(typeof Chart === 'undefined'){
+    document.querySelectorAll('.chart-container').forEach(el => {
+      el.innerHTML = '<p style="color:#b30000;padding:12px">⚠️ Charts loading… please wait a moment and click Statistics again.</p>';
+    });
+    return;
+  }
+
+  // Monthly trend chart
+  if(months.length > 0){
+    const ctx1 = document.getElementById('monthlyChart').getContext('2d');
+    statsCharts.monthly = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels: months,
+        datasets: [
+          {
+            label: 'Ambulance',
+            data: months.map(m=>monthlyData[m].amb),
+            borderColor: '#b30000',
+            backgroundColor: 'rgba(179,0,0,0.1)',
+            tension: 0.3
+          },
+          {
+            label: 'Incident',
+            data: months.map(m=>monthlyData[m].inc),
+            borderColor: '#0b63c4',
+            backgroundColor: 'rgba(11,99,196,0.1)',
+            tension: 0.3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top' },
+          title: { display: false }
+        },
+        scales: {
+          y: { beginAtZero: true, ticks: { stepSize: 1 } }
+        }
+      }
+    });
+  }
+  
+  // Type distribution pie chart
+  if(totalRecords > 0){
+    const ctx2 = document.getElementById('typeChart').getContext('2d');
+    statsCharts.type = new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: ['Ambulance', 'Incident'],
+        datasets: [{
+          data: [totalAmb, totalInc],
+          backgroundColor: ['#b30000', '#0b63c4']
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' }
+        }
+      }
+    });
+  }
+};
+
+window.clearStatsFilters = function(){
+  document.getElementById('statsFrom').value = '';
+  document.getElementById('statsTo').value = '';
+  renderStatistics();
+};
+
+window.printStatistics = function(){
+  const w = window.open('','_blank');
+  w.document.write(`<html><head><title>Statistics Report</title><style>@page{size:Letter;margin:1in}body{font-family:Arial;padding:12px}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ddd;padding:8px;text-align:left}</style></head><body>${document.getElementById('statsOutput').innerHTML.replace(/<canvas[^>]*>.*?<\/canvas>/gi, '<div style="color:#666;font-style:italic">Chart (view in app for visual)</div>')}</body></html>`);
+  w.document.close();
+  setTimeout(()=>w.print(),400);
+};
+
+/* ---------------- Export by type (JSON + Excel) ---------------- */
+/* ---------------- Export filtered records from All Records tab ---------------- */
+window.exportFilteredRecords = function(){
+  try{
+    const rows = getCombinedFiltered();
+    if(!rows.length){ createToast('No records to export','warn'); return; }
+    const excelArr = rows.map(r => {
+      const base = {
+        ID: r.id || '',
+        Type: r.subtype || r.type || '',
+        Date: r.date || '',
+        Time: r.time || '',
+        'Encoded By': r.encoded_by || '',
+        'Date Encoded': r.date_encoded || '',
+        'Time Encoded': r.time_encoded || ''
+      };
+      if(r.subtype === 'ambulance'){
+        return { ...base,
+          'Patient Name': r.name || '',
+          Address: r.address || '',
+          Contact: r.contact || '',
+          Case: r.case || '',
+          'Pickup Point': r.point || '',
+          Destination: r.destination || '',
+          Driver: r.driver || ''
+        };
+      } else {
+        return { ...base,
+          Description: r.desc || '',
+          Victims: (r.victims||[]).join(', '),
+          Injuries: r.injuries || '',
+          Responders: (r.responders||[]).join(', '),
+          'Actions Taken': r.actions || '',
+          Hospital: r.hospital || ''
+        };
+      }
+    });
+    const ws = XLSX.utils.json_to_sheet(excelArr);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Records');
+    XLSX.writeFile(wb, `all_records_${new Date().toISOString().slice(0,10)}.xlsx`);
+    createToast(`Exported ${rows.length} record(s) to Excel`, 'success');
+  } catch(err){ console.error(err); createToast('Export failed: '+err.message, 'error'); }
+};
+
+window.exportRecordsByType = async function(type){
+  try{
+    const q = query(recordsCol, where('type','==', type));
+    const snap = await getDocs(q);
+    const arr = [];
+    snap.forEach(d=> arr.push({ id: d.id, ...d.data() }));
+    // JSON
+    const jsonName = `${type}_records.json`;
+    const blob = new Blob([JSON.stringify(arr, null, 2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = jsonName; a.click();
+    // Excel
+    const excelArr = arr.map(r=>{ const c={...r}; delete c.id; delete c.type; return c; });
+    const ws = XLSX.utils.json_to_sheet(excelArr);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, type);
+    XLSX.writeFile(wb, `${type}_records.xlsx`);
+    createToast(`${type} exported (JSON + Excel)`,'success');
+  }catch(err){ console.error(err); createToast('Export failed: '+err.message,'error'); }
+};
+
+/* ---------------- Import & Replace with backup + confirm ---------------- */
+window.importAndReplace = function(e, type){
+  const file = e.target.files[0];
+  if(!file) return;
+  (async ()=>{
+    try{
+      // 1) fetch existing of this type for backup
+      const q = query(recordsCol, where('type','==', type));
+      const snap = await getDocs(q);
+      const existing = [];
+      snap.forEach(d => existing.push({ id:d.id, ...d.data() }));
+      // 2) create backups (JSON + Excel)
+      const baseName = timestampedName(type + '_backup', type);
+      const jsonBlob = new Blob([JSON.stringify(existing, null, 2)], {type:'application/json'});
+      const a1 = document.createElement('a'); a1.href = URL.createObjectURL(jsonBlob); a1.download = `${baseName}.json`; a1.click();
+      const excelArr = existing.map(r=>{ const c={...r}; delete c.id; delete c.type; return c; });
+      const ws = XLSX.utils.json_to_sheet(excelArr);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, type);
+      XLSX.writeFile(wb, `${baseName}.xlsx`);
+      createToast(`Backup saved: ${baseName}.json / .xlsx`,'success');
+
+      // 3) confirm replacement
+      const doReplace = confirm(`Backup saved as ${baseName}.json/.xlsx. Proceed to delete all existing ${type} records and replace with imported file?`);
+      if(!doReplace){ createToast('Replace canceled — backup retained','warn'); e.target.value = ''; return; }
+
+      // 4) read imported file & parse
+      const reader = new FileReader();
+      reader.onload = async ()=>{
+        try{
+          let parsed = JSON.parse(reader.result);
+          if(parsed && parsed.records && Array.isArray(parsed.records)) parsed = parsed.records;
+          if(!Array.isArray(parsed)){ alert('Invalid file format — expected array or { records: [...] }'); e.target.value = ''; return; }
+
+          // 5) delete existing records of this type
+          if(existing.length){
+            const batch = writeBatch(db);
+            existing.forEach(item => batch.delete(doc(db,'records', item.id)));
+            await batch.commit();
+          }
+
+          // 6) add parsed records (map fields safely)
+          for(const raw of parsed){
+            if(type === 'ambulance'){
+              const rec = {
+                type:'ambulance',
+                name: raw.name || raw.patientName || raw.patient_name || '',
+                address: raw.address || raw.patientAddress || raw.patient_address || '',
+                contact: raw.contact || raw.contactDetails || '',
+                date: raw.date || raw.pickupDate || raw.pickup_date || '',
+                time: raw.time || raw.pickupTime || raw.pickup_time || '',
+                point: raw.point || raw.pickupPoint || raw.pickup_point || '',
+                destination: raw.destination || raw.destination_hospital || '',
+                case: raw.case || raw.patientCase || raw.patient_case || '',
+                driver: raw.driver || raw.ambulanceDriver || raw.ambulance_driver || '',
+                encoded_by: raw.encoded_by || raw.encodedBy || '',
+                date_encoded: raw.date_encoded || raw.dateEncoded || '',
+                time_encoded: raw.time_encoded || raw.timeEncoded || ''
+              };
+              await addDoc(recordsCol, rec);
+            } else {
+              const rec = {
+                type:'incident',
+                desc: raw.desc || raw.description || raw.incident_description || '',
+                date: raw.date || raw.incidentDate || raw.incident_date || '',
+                time: raw.time || raw.incidentTime || raw.incident_time || '',
+                victims: raw.victims || raw.victimNames || raw.victim_names || [],
+                injuries: raw.injuries || raw.injuryDescription || raw.injury_description || '',
+                responders: raw.responders || raw.responderNames || raw.responder_names || [],
+                actions: raw.actions || raw.actionsTaken || raw.actions_taken || '',
+                hospital: raw.hospital || raw.destinationHospital || raw.destination_hospital || '',
+                encoded_by: raw.encoded_by || raw.encodedBy || '',
+                date_encoded: raw.date_encoded || raw.dateEncoded || '',
+                time_encoded: raw.time_encoded || raw.timeEncoded || ''
+              };
+              await addDoc(recordsCol, rec);
+            }
+          }
+          createToast(`Import & replace completed for ${type}`,'success');
+        }catch(err){ console.error(err); createToast('Import failed: '+err.message,'error'); }
+        e.target.value = '';
+      };
+      reader.readAsText(file);
+    }catch(err){
+      console.error(err); createToast('Backup/import failed: '+err.message,'error'); e.target.value = '';
+    }
+  })();
+};
+
+/* ---------------- Delete single record ---------------- */
+window.deleteRecordUnified = async function(id){
+  if(!confirm('Delete this record?')) return;
+  try{ await deleteDoc(doc(db,'records',id)); createToast('Record deleted','success'); }
+  catch(err){ console.error(err); createToast('Delete failed: '+err.message,'error'); }
+};
+
+/* ---------------- Combined view helpers ---------------- */
+function getCombinedFiltered(){
+  const qText = (document.getElementById('allSearch')?.value || '').toLowerCase().trim();
+  const from = document.getElementById('allFrom')?.value;
+  const to = document.getElementById('allTo')?.value;
+  const driverFilter = (document.getElementById('allDriverFilter')?.value || '').toLowerCase();
+  const combined = [...ambulanceRecords.map(r=>({...r, subtype:'ambulance'})), ...incidentRecords.map(r=>({...r, subtype:'incident'}))];
+  let out = combined.filter(r=>{
+    if(from && r.date && r.date < from) return false;
+    if(to && r.date && r.date > to) return false;
+    if(driverFilter && (r.driver||'').toLowerCase() !== driverFilter) return false;
+    if(qText){
+      // Search key scalar fields for reliability
+      const haystack = [r.id, r.name, r.desc, r.date, r.time, r.driver,
+        r.point, r.destination, r.address, r.contact, r.case,
+        r.encoded_by, r.hospital, r.injuries, r.actions,
+        ...(r.victims||[]), ...(r.responders||[])
+      ].filter(Boolean).join(' ').toLowerCase();
+      if(!haystack.includes(qText)) return false;
+    }
+    return true;
+  });
+  // sort: latest date/time first
+  out.sort((a,b)=>{
+    const aDT = new Date((a.date||'') + 'T' + (a.time || '00:00'));
+    const bDT = new Date((b.date||'') + 'T' + (b.time || '00:00'));
+    return bDT - aDT;
+  });
+  return out;
+}
+
+/* UI Render switch */
+window.uiRender = function(view){
+  currentAllView = view;
+  if(view==='table') renderAllTable();
+  else if(view==='weekly') renderAllWeekly();
+  else renderAllMonthly();
+};
+window.applyAllFilters = function(){ uiRender(currentAllView); };
+window.clearAllFilters = function(){ document.getElementById('allSearch').value=''; document.getElementById('allFrom').value=''; document.getElementById('allTo').value=''; uiRender('table'); };
+
+/* ---------------- Table view (latest first) ---------------- */
+function renderAllTable(){
+  const rows = getCombinedFiltered();
+  if(!rows.length){ document.getElementById('allOutput').innerHTML = '<div class="small">No records found</div>'; return; }
+  let html = '<table><thead><tr><th>Type</th><th>ID</th><th>Date</th><th>Time</th><th>Label</th><th>Details</th><th>Encoded By</th><th>Actions</th></tr></thead><tbody>';
+  rows.forEach(r=>{
+    const isAmb = r.subtype === 'ambulance';
+    const label = isAmb ? esc(r.name) : esc(r.desc);
+    
+    // History Section
+    const history = r.edit_history || [];
+    let historyHtml = '';
+    if(history.length > 0){
+      historyHtml = `
+        <div class="history-section no-print" style="margin-top:8px; border-top:1px dashed #ccc; padding-top:4px;">
+          <details>
+            <summary style="font-size:11px; cursor:pointer; color:var(--inc);">History (${history.length})</summary>
+            <div style="font-size:10px; color:#555; margin-top:4px; max-height:100px; overflow-y:auto;">
+              ${history.map(h => `
+                <div style="margin-bottom:4px; padding:4px; background:#f9f9f9; border-radius:4px;">
+                  <strong>${h.timestamp}</strong> by ${esc(h.editor)}
+                  <ul style="margin:2px 0; padding-left:12px;">
+                    ${Object.entries(h.changes).map(([k,v]) => `
+                      <li><span style="text-transform:capitalize;">${k}</span>: 
+                        <span style="text-decoration:line-through; color:#999;">${esc(JSON.stringify(v.from))}</span> 
+                        <span style="background:#e6fffa; color:#0694a2; font-weight:bold;">${esc(JSON.stringify(v.to))}</span>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        </div>`;
+    }
+
+    // Driver Notification Link
+    let driverNotif = '';
+    if(isAmb && r.driver){
+      const dr = driverDirectory.find(d => d.name === r.driver);
+      if(dr && dr.contact){
+        const checkinLink = getCheckinUrl(dr);
+        const msg = `LDRRMO EMERGENCY HUB TRIP TICKET\n\nRecord ID: ${r.id}\nPatient: ${r.name}\nAddress: ${r.address || ''}\nContact: ${r.contact || ''}\nDate: ${r.date}\nTime: ${r.time}\nPickup Point: ${r.point}\nDestination: ${r.destination}\nCase: ${r.case || ''}\nDriver: ${r.driver}\n\nEncoded By: ${r.encoded_by || ''}\n\n📍 SHARE YOUR LOCATION:\n${checkinLink}`;
+        const viberUrl = `viber://chat?number=${dr.contact.replace(/\D/g,'')}&draft=${encodeURIComponent(msg)}`;
+        const waUrl = `https://wa.me/${dr.contact.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}`;
+        driverNotif = `
+          <button class="ghost" style="color:#7360f2; font-weight:bold;" title="Viber" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}').then(() => { window.location.href='${viberUrl}'; });">Viber</button>
+          <button class="ghost" style="color:#25d366; font-weight:bold;" title="WhatsApp" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}').then(() => { window.open('${waUrl}','_blank'); });">WA</button>
+        `;
+      }
+    }
+
+    const details = isAmb ? `Pickup: ${esc(r.point)} → ${esc(r.destination)}; Driver: ${esc(r.driver)}` : `Victims: ${esc((r.victims||[]).join(', '))}`;
+    const encoder = r.encoded_by ? `<span class="encoder-badge">${esc(r.encoded_by)}</span><br><span class="small">${r.date_encoded||''} ${r.time_encoded||''}</span>` : '<span class="small">—</span>';
+    html += `<tr><td class="${isAmb?'amb':'inc'}">${isAmb?'Ambulance':'Incident'}</td><td>${r.id}</td><td>${r.date||''}</td><td>${r.time||''}</td><td>${label}${historyHtml}</td><td>${details}</td><td>${encoder}</td><td class="flex">${driverNotif}<button class="ghost" onclick="editUnified('${r.id}','${r.subtype}')">Edit</button><button class="ghost" onclick="printUnified('${r.id}','${r.subtype}')">Print</button><button class="ghost" onclick="deleteRecordUnified('${r.id}')">Delete</button></td></tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('allOutput').innerHTML = html;
+}
+
+/* ---------------- Week helpers & Renderer ---------------- */
+function weekStartOfManila(date){
+  // create date representing Manila current Y-M-D then compute Sunday start
+  const manilaYMD = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }); // YYYY-MM-DD
+  const [y,m,d] = manilaYMD.split('-').map(Number);
+  const dt = new Date(y, m-1, d);
+  const day = dt.getDay();
+  dt.setDate(dt.getDate() - day);
+  dt.setHours(0,0,0,0);
+  return dt;
+}
+window.changeWeek = function(delta){
+  if(!weekStart) weekStart = weekStartOfManila(new Date());
+  weekStart.setDate(weekStart.getDate() + (delta*7));
+  renderAllWeekly();
+};
+function renderAllWeekly(){
+  if(!weekStart) weekStart = weekStartOfManila(new Date());
+  const days = [...Array(7)].map((_,i)=>{ const d = new Date(weekStart); d.setDate(weekStart.getDate()+i); return d; });
+  const dayKeys = days.map(d => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
+  const from = dayKeys[0], to = dayKeys[6];
+  const combined = getCombinedFiltered().filter(r => r.date && r.date >= from && r.date <= to);
+  const grouped = {}; dayKeys.forEach(k=> grouped[k]=[]);
+  combined.forEach(r => { if(grouped[r.date]) grouped[r.date].push(r); });
+  Object.keys(grouped).forEach(k => grouped[k].sort((a,b)=> (a.time||'').localeCompare(b.time||'')));
+  let header = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px" class="no-print">
+    <button class="ghost" onclick="changeWeek(-1)">‹ Prev week</button>
+    <div style="font-weight:700">${new Date(from).toDateString()} — ${new Date(to).toDateString()}</div>
+    <button class="ghost" onclick="changeWeek(1)">Next week ›</button>
+    <button class="ghost" style="margin-left:auto" onclick="printWeekly()">Print Week</button></div>`;
+  let html = header + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:6px">';
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(w=> html += `<div style="font-weight:700;text-align:center">${w}</div>`);
+  html += '</div>';
+  html += '<div class="calendar">';
+  days.forEach((d,i)=>{
+    const k = dayKeys[i]; const list = grouped[k]||[];
+    html += `<div class="cal-day"><div class="date-title">${new Date(k).toDateString()}</div>`;
+    if(!list.length) html += '<div class="small">No records</div>';
+    else list.forEach(r=>{
+      const isAmb = r.subtype==='ambulance'; const label = isAmb?esc(r.name):esc(r.desc);
+      const history = r.edit_history || [];
+      let historyHtml = '';
+      if(history.length > 0){
+        historyHtml = `
+          <div style="margin-top:4px; border-top:1px dashed #ccc; padding-top:2px;">
+            <details>
+              <summary style="font-size:10px; cursor:pointer; color:var(--inc);">Hist (${history.length})</summary>
+              <div style="font-size:9px; color:#555; background:#fff; padding:2px; border-radius:2px; max-height:80px; overflow-y:auto;">
+                ${history.map(h => `<div>${h.timestamp} - ${esc(h.editor)}</div>`).join('')}
+              </div>
+            </details>
+          </div>`;
+      }
+      html += `<div class="record-item ${isAmb?'amb':'inc'}"><div><strong>${r.time||''}</strong> — ${label}</div><div class="small">${isAmb?('Driver: '+esc(r.driver)):'Victims: '+esc((r.victims||[]).join(', '))}</div>${r.encoded_by?`<div class="small">By: ${esc(r.encoded_by)}</div>`:''}${historyHtml}<div class="flex" style="margin-top:6px"><button class="ghost" onclick="editUnified('${r.id}','${r.subtype}')">Edit</button><button class="ghost" onclick="printUnified('${r.id}','${r.subtype}')">Print</button><button class="ghost" onclick="deleteRecordUnified('${r.id}')">Delete</button></div></div>`;
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  document.getElementById('allOutput').innerHTML = html;
+}
+
+/* ---------------- Weekly Print (Letter grid with headers) ---------------- */
+window.printWeekly = function(){
+  if(!weekStart) weekStart = weekStartOfManila(new Date());
+  const days = [...Array(7)].map((_,i)=>{ const d = new Date(weekStart); d.setDate(weekStart.getDate()+i); return d; });
+  const dayKeys = days.map(d => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
+  const from = dayKeys[0], to = dayKeys[6];
+  const combined = getCombinedFiltered().filter(r => r.date && r.date >= from && r.date <= to);
+  const recByDate = {}; combined.forEach(r=>{ if(r.date) (recByDate[r.date]=recByDate[r.date]||[]).push(r); });
+  const weekHeading = `${new Date(from).toDateString()} – ${new Date(to).toDateString()}`;
+
+  let html = `<div style="text-align:center;margin-bottom:8px"><h2>Weekly Calendar</h2><div>${weekHeading}</div></div>`;
+  html += `<div class="print-headers">`; ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(h=> html += `<div class="head">${h}</div>`); html += `</div>`;
+  html += `<div class="print-calendar">`;
+  dayKeys.forEach(k=>{
+    const recs = recByDate[k] || [];
+    html += `<div class="print-day"><div class="date">${new Date(k).toDateString()}</div><div class="items">`;
+    if(!recs.length) html += `<div class="small">No records</div>`;
+    recs.forEach(r=> html += `<div style="margin-bottom:4px"><strong>${r.time||''}</strong> ${r.type==='ambulance'?`[Amb] ${esc(r.name)}`:`[Inc] ${esc(r.desc)}`}${r.encoded_by?` <span style="font-size:10px">(${esc(r.encoded_by)})</span>`:''}</div>`);
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+
+  const w = window.open('','_blank');
+  w.document.write(`<html><head><title>Weekly Calendar</title><style>@page{size:Letter;margin:1in}body{font-family:Arial;padding:6px}.print-headers{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px}.head{text-align:center;font-weight:700;border-bottom:1px solid #000;padding:4px 6px}.print-calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.print-day{border:1px solid #000;min-height:180px;padding:6px;box-sizing:border-box}.date{font-weight:700}.items{margin-top:6px;font-size:11px}.small{color:#666}</style></head><body>${html}</body></html>`);
+  w.document.close();
+  setTimeout(()=>w.print(),400);
+};
+
+/* ---------------- Month renderer & print ---------------- */
+window.changeMonth = function(delta){ monthState.month += delta; if(monthState.month<0){ monthState.month=11; monthState.year--; } if(monthState.month>11){ monthState.month=0; monthState.year++; } renderAllMonthly(); };
+function renderAllMonthly(){
+  const year = monthState.year, month = monthState.month;
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month+1, 0);
+  const start = new Date(first); start.setDate(first.getDate() - first.getDay());
+  const end = new Date(last); end.setDate(last.getDate() + (6 - last.getDay()));
+  const days = []; for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)) days.push(new Date(d));
+  const dayKeys = days.map(d=> d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
+  const combined = getCombinedFiltered();
+  const recByDate = {}; combined.forEach(r=>{ if(r.date) (recByDate[r.date]=recByDate[r.date]||[]).push(r); });
+  Object.keys(recByDate).forEach(k=> recByDate[k].sort((a,b)=> (a.time||'').localeCompare(b.time||'')));
+  const monthName = new Date(year,month,1).toLocaleString(undefined,{month:'long', year:'numeric'});
+  let html = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px" class="no-print"><button class="ghost" onclick="changeMonth(-1)">‹ Prev</button><div style="font-weight:700">${monthName}</div><button class="ghost" onclick="changeMonth(1)">Next ›</button><button class="ghost" style="margin-left:auto" onclick="printMonthly()">Print Month</button></div>`;
+  html += '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:6px" class="no-print">';
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(w=> html += `<div style="font-weight:700;text-align:center">${w}</div>`);
+  html += '</div>';
+  html += '<div class="calendar">';
+  days.forEach((d,i)=>{
+    const k = dayKeys[i];
+    const inMonth = new Date(k).getMonth() === month;
+    const recs = recByDate[k] || [];
+    html += `<div class="cal-day" style="${inMonth? '': 'opacity:.45'}"><div class="date-title">${new Date(k).toDateString()}</div>`;
+    if(!recs.length) html += (inMonth? '<div class="small">No records</div>' : '');
+    else recs.forEach(r=>{
+      const isAmb = r.subtype==='ambulance'; const label = isAmb?esc(r.name):esc(r.desc);
+      const history = r.edit_history || [];
+      let historyHtml = '';
+      if(history.length > 0){
+        historyHtml = `
+          <div style="margin-top:4px; border-top:1px dashed #ccc; padding-top:2px;">
+            <details>
+              <summary style="font-size:10px; cursor:pointer; color:var(--inc);">Hist (${history.length})</summary>
+              <div style="font-size:9px; color:#555; background:#fff; padding:2px; border-radius:2px; max-height:80px; overflow-y:auto;">
+                ${history.map(h => `<div>${h.timestamp} - ${esc(h.editor)}</div>`).join('')}
+              </div>
+            </details>
+          </div>`;
+      }
+      html += `<div class="record-item ${isAmb?'amb':'inc'}"><div><strong>${r.time||''}</strong> — ${label}</div><div class="small">${isAmb?('Driver: '+esc(r.driver)):'Victims: '+esc((r.victims||[]).join(', '))}</div>${r.encoded_by?`<div class="small">By: ${esc(r.encoded_by)}</div>`:''}${historyHtml}<div class="flex" style="margin-top:6px"><button class="ghost" onclick="editUnified('${r.id}','${r.subtype}')">Edit</button><button class="ghost" onclick="printUnified('${r.id}','${r.subtype}')">Print</button><button class="ghost" onclick="deleteRecordUnified('${r.id}')">Delete</button></div></div>`;
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  document.getElementById('allOutput').innerHTML = html;
+}
+
+window.printMonthly = function(){
+  const year = monthState.year, month = monthState.month;
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month+1, 0);
+  const start = new Date(first); start.setDate(first.getDate() - first.getDay());
+  const end = new Date(last); end.setDate(last.getDate() + (6 - last.getDay()));
+  const days = []; for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)) days.push(new Date(d));
+  const dayKeys = days.map(d => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
+  const combined = getCombinedFiltered();
+  const recByDate = {}; combined.forEach(r=>{ if(r.date) (recByDate[r.date]=recByDate[r.date]||[]).push(r); });
+
+  let html = `<div style="text-align:center;margin-bottom:8px"><h2>${new Date(year,month,1).toLocaleString(undefined,{month:'long', year:'numeric'})}</h2></div>`;
+  html += `<div class="print-headers">`;
+  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(h=> html += `<div class="head">${h}</div>`);
+  html += `</div>`;
+  html += `<div class="print-calendar">`;
+  for(let i=0;i<dayKeys.length;i++){
+    const k = dayKeys[i];
+    const recs = recByDate[k] || [];
+    html += `<div class="print-day"><div class="date">${new Date(k).toDateString()}</div><div class="items">`;
+    if(!recs.length) html += `<div class="small">No records</div>`;
+    recs.forEach(r=> html += `<div style="margin-bottom:4px"><strong>${r.time||''}</strong> ${r.type==='ambulance'?`[Amb] ${esc(r.name)}`:`[Inc] ${esc(r.desc)}`}${r.encoded_by?` <span style="font-size:10px">(${esc(r.encoded_by)})</span>`:''}</div>`);
+    html += `</div></div>`;
+  }
+  html += `</div>`;
+
+  const w = window.open('','_blank');
+  w.document.write(`<html><head><title>Monthly Calendar</title><style>@page{size:Letter;margin:1in}body{font-family:Arial;padding:6px}.print-headers{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:6px}.head{text-align:center;font-weight:700;border-bottom:1px solid #000;padding:4px 6px}.print-calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.print-day{border:1px solid #000;min-height:180px;padding:6px;box-sizing:border-box}.date{font-weight:700}.items{margin-top:6px;font-size:11px}.small{color:#666}</style></head><body>${html}</body></html>`);
+  w.document.close();
+  setTimeout(()=>w.print(),400);
+};
+
+/* ---------------- Edit / Print single record ---------------- */
+window.editUnified = function(id,type){
+  if(type==='ambulance'){
+    const r = ambulanceRecords.find(x=>x.id===id); if(!r) return alert('Record not found');
+    showSection('ambulance');
+    document.getElementById('ambEditId').value = r.id;
+    document.getElementById('patientName').value = r.name || '';
+    document.getElementById('patientAddress').value = r.address || '';
+    document.getElementById('patientContact').value = r.contact || '';
+    document.getElementById('pickDate').value = r.date || '';
+    document.getElementById('pickTime').value = r.time || '';
+    document.getElementById('pickPoint').value = r.point || '';
+    document.getElementById('destination').value = r.destination || '';
+    document.getElementById('patientCase').value = r.case || '';
+    document.getElementById('driver').value = r.driver || '';
+    document.getElementById('encodedBy').value = r.encoded_by || '';
+  } else {
+    const r = incidentRecords.find(x=>x.id===id); if(!r) return alert('Record not found');
+    showSection('incident');
+    document.getElementById('incEditId').value = r.id;
+    document.getElementById('incidentDesc').value = r.desc || '';
+    document.getElementById('incidentDate').value = r.date || '';
+    document.getElementById('incidentTime').value = r.time || '';
+    document.getElementById('hospital').value = r.hospital || '';
+    document.getElementById('injuries').value = r.injuries || '';
+    document.getElementById('actions').value = r.actions || '';
+    document.getElementById('victimList').innerHTML = (r.victims||[]).map(v=>`<input type="text" value="${esc(v)}">`).join('') || '<input type="text" placeholder="Victim name">';
+    document.getElementById('responderList').innerHTML = (r.responders||[]).map(v=>`<input type="text" value="${esc(v)}">`).join('') || '<input type="text" placeholder="Responder name">';
+    document.getElementById('incEncodedBy').value = r.encoded_by || '';
+  }
+};
+
+window.printUnified = function(id,type){
+  if(type==='ambulance'){
+    const r = ambulanceRecords.find(x=>x.id===id); if(!r) return alert('Record not found');
+    const ticketHtml = `
+      <div class="ticket">
+        <div style="text-align:center;margin-bottom:8px"><div style="font-weight:700">LOCAL DISASTER RISK REDUCTION AND MANAGEMENT OFFICE</div><div style="font-size:18px;font-weight:700;margin-top:6px">AMBULANCE TRIP TICKET</div></div>
+        <table>
+          <tr><td class="field-label">Record ID</td><td>${r.id}</td></tr>
+          <tr><td class="field-label">Patient Name</td><td>${esc(r.name)}</td></tr>
+          <tr><td class="field-label">Address</td><td>${esc(r.address)}</td></tr>
+          <tr><td class="field-label">Contact Number</td><td>${esc(r.contact)}</td></tr>
+          <tr><td class="field-label">Case</td><td>${esc(r.case)}</td></tr>
+          <tr><td class="field-label">Pickup Date / Time</td><td>${r.date || ''} ${r.time || ''}</td></tr>
+          <tr><td class="field-label">Pickup Point</td><td>${esc(r.point)}</td></tr>
+          <tr><td class="field-label">Destination</td><td>${esc(r.destination)}</td></tr>
+          <tr><td class="field-label">Ambulance Driver</td><td>${esc(r.driver)}</td></tr>
+          <tr><td class="field-label">Encoded By</td><td>${esc(r.encoded_by||'—')}</td></tr>
+          <tr><td class="field-label">Date & Time Encoded</td><td>${r.date_encoded||'—'} ${r.time_encoded||''}</td></tr>
+        </table>
+        <div class="signatures">
+          <div class="sign-line">_______________________<br>Patient Representative</div>
+          <div class="sign-line">_______________________<br>Ambulance Driver (${esc(r.driver)})</div>
+          <div class="sign-line">_______________________<br>Officer in Charge</div>
+        </div>
+      </div>`;
+    const w = window.open('','_blank');
+    w.document.write(`<html><head><title>Trip ${r.id}</title><style>@page{size:Letter;margin:1in}body{font-family:Arial;padding:6px}.ticket table{width:100%;border-collapse:collapse}.ticket td{border:1px solid #000;padding:8px;vertical-align:top}.field-label{width:30%;font-weight:700;background:#f5f5f5}.signatures{display:flex;justify-content:space-between;margin-top:40px}.sign-line{text-align:center;width:30%}</style></head><body>${ticketHtml}</body></html>`);
+    w.document.close();
+    setTimeout(()=>w.print(),350);
+  } else {
+    const r = incidentRecords.find(x=>x.id===id); if(!r) return alert('Record not found');
+    const victimsHtml = (r.victims||[]).map(v=>`<div>${esc(v)}</div>`).join('') || '<div>—</div>';
+    const respondersHtml = (r.responders||[]).map(v=>`<div>${esc(v)}</div>`).join('') || '<div>—</div>';
+    const ticketHtml = `
+      <div class="ticket">
+        <div style="text-align:center;margin-bottom:8px"><div style="font-weight:700">LOCAL DISASTER RISK REDUCTION AND MANAGEMENT OFFICE</div><div style="font-size:18px;font-weight:700;margin-top:6px">INCIDENT / ACCIDENT REPORT</div></div>
+        <table>
+          <tr><td class="field-label">Record ID</td><td>${r.id}</td></tr>
+          <tr><td class="field-label">Description</td><td>${esc(r.desc)}</td></tr>
+          <tr><td class="field-label">Date / Time</td><td>${r.date || ''} ${r.time || ''}</td></tr>
+          <tr><td class="field-label">Victims</td><td>${victimsHtml}</td></tr>
+          <tr><td class="field-label">Injuries</td><td>${esc(r.injuries)}</td></tr>
+          <tr><td class="field-label">Responders</td><td>${respondersHtml}</td></tr>
+          <tr><td class="field-label">Actions Taken</td><td>${esc(r.actions)}</td></tr>
+          <tr><td class="field-label">Destination Hospital</td><td>${esc(r.hospital)}</td></tr>
+          <tr><td class="field-label">Encoded By</td><td>${esc(r.encoded_by||'—')}</td></tr>
+          <tr><td class="field-label">Date & Time Encoded</td><td>${r.date_encoded||'—'} ${r.time_encoded||''}</td></tr>
+        </table>
+        <div class="signatures">
+          <div class="sign-line">_______________________<br>Prepared by</div>
+          <div class="sign-line">_______________________<br>Noted by</div>
+          <div class="sign-line">_______________________<br>Officer in Charge</div>
+        </div>
+      </div>`;
+    const w = window.open('','_blank');
+    w.document.write(`<html><head><title>Incident ${r.id}</title><style>@page{size:Letter;margin:1in}body{font-family:Arial;padding:6px}.ticket table{width:100%;border-collapse:collapse}.ticket td{border:1px solid #000;padding:8px;vertical-align:top}.field-label{width:30%;font-weight:700;background:#f5f5f5}.signatures{display:flex;justify-content:space-between;margin-top:40px}.sign-line{text-align:center;width:30%}</style></head><body>${ticketHtml}</body></html>`);
+    w.document.close();
+    setTimeout(()=>w.print(),350);
+  }
+};
+
+/* ---------------- Section-level tables ---------------- */
+window.renderAmbTable = function(){
+  const q = (document.getElementById('ambSearch')?.value||'').toLowerCase();
+  const from = document.getElementById('ambFrom')?.value;
+  const to = document.getElementById('ambTo')?.value;
+  let rows = ambulanceRecords.filter(r=>{
+    if(from && r.date < from) return false;
+    if(to && r.date > to) return false;
+    return true;
+  }).filter(r=> Object.values(r).join(' ').toLowerCase().includes(q));
+  if(!rows.length){ document.getElementById('ambOutput').innerHTML = '<div class="small">No ambulance records</div>'; return; }
+  // sort latest first — use most recent edit timestamp if available, else record date+time
+  function effectiveDate(r){
+    let dt = new Date((r.date||'1970-01-01')+'T'+(r.time||'00:00'));
+    if(r.edit_history && r.edit_history.length){
+      r.edit_history.forEach(h=>{
+        if(h.timestamp){
+          const ts = h.timestamp.trim().replace(' ','T');
+          const d = new Date(ts);
+          if(!isNaN(d) && d > dt) dt = d;
+        }
+      });
+    }
+    return dt;
+  }
+  rows.sort((a,b)=> effectiveDate(b) - effectiveDate(a));
+  let html = '<table><thead><tr><th>ID</th><th>Patient</th><th>Date</th><th>Time</th><th>Driver</th><th>Encoded By</th><th>Actions</th></tr></thead><tbody>';
+  rows.forEach(r=> {
+    const encoder = r.encoded_by ? `<span class="encoder-badge">${esc(r.encoded_by)}</span><br><span class="small">${r.date_encoded||''} ${r.time_encoded||''}</span>` : '<span class="small">—</span>';
+    
+    // History Section
+    const history = r.edit_history || [];
+    let historyHtml = '';
+    if(history.length > 0){
+      historyHtml = `
+        <div class="history-section no-print" style="margin-top:8px; border-top:1px dashed #ccc; padding-top:4px;">
+          <details>
+            <summary style="font-size:11px; cursor:pointer; color:var(--inc);">History (${history.length})</summary>
+            <div style="font-size:10px; color:#555; margin-top:4px; max-height:100px; overflow-y:auto;">
+              ${history.map(h => `
+                <div style="margin-bottom:4px; padding:4px; background:#f9f9f9; border-radius:4px;">
+                  <strong>${h.timestamp}</strong> by ${esc(h.editor)}
+                  <ul style="margin:2px 0; padding-left:12px;">
+                    ${Object.entries(h.changes).map(([k,v]) => `
+                      <li><span style="text-transform:capitalize;">${k}</span>: 
+                        <span style="text-decoration:line-through; color:#999;">${esc(JSON.stringify(v.from))}</span> 
+                        <span style="background:#e6fffa; color:#0694a2; font-weight:bold;">${esc(JSON.stringify(v.to))}</span>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        </div>`;
+    }
+
+    // Viber Button
+    let driverNotif = '';
+    if(r.driver){
+      const dr = driverDirectory.find(drv => drv.name === r.driver);
+      if(dr && dr.contact){
+        const checkinLink = getCheckinUrl(dr);
+        const msg = `LDRRMO EMERGENCY HUB TRIP TICKET\n\nRecord ID: ${r.id}\nPatient: ${r.name}\nAddress: ${r.address || ''}\nContact: ${r.contact || ''}\nDate: ${r.date}\nTime: ${r.time}\nPickup Point: ${r.point}\nDestination: ${r.destination}\nCase: ${r.case || ''}\nDriver: ${r.driver}\n\nEncoded By: ${r.encoded_by || ''}\n\n📍 SHARE YOUR LOCATION:\n${checkinLink}`;
+        const viberUrl = `viber://chat?number=${dr.contact.replace(/\D/g,'')}&draft=${encodeURIComponent(msg)}`;
+        const waUrl = `https://wa.me/${dr.contact.replace(/\D/g,'')}?text=${encodeURIComponent(msg)}`;
+        driverNotif = `
+          <button class="ghost" style="color:#7360f2; font-weight:bold;" title="Viber" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}').then(() => { window.location.href='${viberUrl}'; });">Viber</button>
+          <button class="ghost" style="color:#25d366; font-weight:bold;" title="WhatsApp" onclick="navigator.clipboard.writeText('${msg.replace(/'/g, "\\'").replace(/\n/g, "\\n")}').then(() => { window.open('${waUrl}','_blank'); });">WA</button>
+        `;
+      }
+    }
+
+    html += `<tr><td>${r.id}</td><td>${esc(r.name)}${historyHtml}</td><td>${r.date}</td><td>${r.time}</td><td>${esc(r.driver)}</td><td>${encoder}</td><td class="flex">${driverNotif}<button class="ghost" onclick="editUnified('${r.id}','ambulance')">Edit</button><button class="ghost" onclick="printUnified('${r.id}','ambulance')">Print</button><button class="ghost" onclick="deleteRecordUnified('${r.id}')">Delete</button></td></tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('ambOutput').innerHTML = html;
+};
+
+window.renderIncTable = function(){
+  const q = (document.getElementById('incSearch')?.value||'').toLowerCase();
+  const from = document.getElementById('incFrom')?.value;
+  const to = document.getElementById('incTo')?.value;
+  let rows = incidentRecords.filter(r=>{
+    if(from && r.date < from) return false;
+    if(to && r.date > to) return false;
+    return true;
+  }).filter(r=> Object.values(r).join(' ').toLowerCase().includes(q));
+  if(!rows.length){ document.getElementById('incOutput').innerHTML = '<div class="small">No incident records</div>'; return; }
+  // sort latest first
+  rows.sort((a,b)=>{
+    const aDT=new Date((a.date||'')+'T'+(a.time||'00:00'));
+    const bDT=new Date((b.date||'')+'T'+(b.time||'00:00'));
+    return bDT - aDT;
+  });
+  let html = '<table><thead><tr><th>ID</th><th>Description</th><th>Date</th><th>Time</th><th>Victims</th><th>Encoded By</th><th>Actions</th></tr></thead><tbody>';
+  rows.forEach(r=> {
+    const encoder = r.encoded_by ? `<span class="encoder-badge">${esc(r.encoded_by)}</span><br><span class="small">${r.date_encoded||''} ${r.time_encoded||''}</span>` : '<span class="small">—</span>';
+    
+    // History Section
+    const history = r.edit_history || [];
+    let historyHtml = '';
+    if(history.length > 0){
+      historyHtml = `
+        <div class="history-section no-print" style="margin-top:8px; border-top:1px dashed #ccc; padding-top:4px;">
+          <details>
+            <summary style="font-size:11px; cursor:pointer; color:var(--inc);">History (${history.length})</summary>
+            <div style="font-size:10px; color:#555; margin-top:4px; max-height:100px; overflow-y:auto;">
+              ${history.map(h => `
+                <div style="margin-bottom:4px; padding:4px; background:#f9f9f9; border-radius:4px;">
+                  <strong>${h.timestamp}</strong> by ${esc(h.editor)}
+                  <ul style="margin:2px 0; padding-left:12px;">
+                    ${Object.entries(h.changes).map(([k,v]) => `
+                      <li><span style="text-transform:capitalize;">${k}</span>: 
+                        <span style="text-decoration:line-through; color:#999;">${esc(JSON.stringify(v.from))}</span> 
+                        <span style="background:#e6fffa; color:#0694a2; font-weight:bold;">${esc(JSON.stringify(v.to))}</span>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        </div>`;
+    }
+
+    html += `<tr><td>${r.id}</td><td>${esc(r.desc)}${historyHtml}</td><td>${r.date}</td><td>${r.time}</td><td>${esc((r.victims||[]).join(', '))}</td><td>${encoder}</td><td class="flex"><button class="ghost" onclick="editUnified('${r.id}','incident')">Edit</button><button class="ghost" onclick="printUnified('${r.id}','incident')">Print</button><button class="ghost" onclick="deleteRecordUnified('${r.id}')">Delete</button></td></tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('incOutput').innerHTML = html;
+};
+
+window.clearAmbFilters = function(){ document.getElementById('ambSearch').value=''; document.getElementById('ambFrom').value=''; document.getElementById('ambTo').value=''; renderAmbTable(); };
+window.clearIncFilters = function(){ document.getElementById('incSearch').value=''; document.getElementById('incFrom').value=''; document.getElementById('incTo').value=''; renderIncTable(); };
+
+/* ---------------- Initial render ---------------- */
+uiRender('table');
+renderAmbTable();
+renderIncTable();
+renderStatistics();
+
+</script>
+</body>
+</html>

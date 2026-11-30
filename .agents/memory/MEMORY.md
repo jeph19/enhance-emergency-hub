@@ -1,0 +1,1 @@
+- [Chart.js loading fix](chartjs-loading.md) — must import Chart.js as ES module inside the module script, not as a separate <script> tag

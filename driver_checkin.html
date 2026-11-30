@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>LDRRMO Driver GPS Tracking</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:#0d0d0d;color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 12px 32px}
+.logo{background:#b30000;color:#fff;border-radius:8px;padding:10px 16px;font-size:11px;font-weight:700;margin:18px 0 12px;display:inline-block;line-height:1.5;text-align:center}
+.driver-name{font-size:22px;font-weight:700;color:#fff;text-align:center;margin-bottom:20px}
+
+/* ===== SECTION CARD ===== */
+.section-card{background:#1c1c1c;border-radius:14px;padding:20px;width:100%;max-width:420px;margin-bottom:16px}
+.section-title{font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.step-num{background:#fff;color:#0d0d0d;font-size:11px;font-weight:900;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* ===== WHATSAPP SECTION ===== */
+.wa-card{border:2px solid #25d366}
+.wa-title{color:#25d366}
+.btn-wa{display:flex;align-items:center;justify-content:center;gap:10px;background:#25d366;color:#fff;border:none;border-radius:12px;padding:16px;font-size:17px;font-weight:700;width:100%;cursor:pointer;text-decoration:none;margin-bottom:16px}
+.btn-wa:active{background:#1da851}
+.steps{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.step{display:flex;align-items:flex-start;gap:12px;padding:10px 12px;background:#111;border-radius:10px}
+.step-icon{font-size:22px;flex-shrink:0;line-height:1}
+.step-text{font-size:13px;color:#ccc;line-height:1.5}
+.step-text strong{color:#fff;display:block;margin-bottom:2px}
+.highlight{color:#25d366;font-weight:700}
+
+/* ===== BACKUP GPS SECTION ===== */
+.gps-card{border:2px solid #333}
+.gps-title{color:#888}
+.status-panel{border-radius:10px;padding:14px;border:1.5px solid #333;text-align:center;min-height:60px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}
+.status-panel.requesting{border-color:#3b82f6;background:#0c1a2e}
+.status-panel.active{border-color:#22c55e;background:#0a1f10}
+.status-panel.error{border-color:#ef4444;background:#1f0a0a}
+.live-row{display:flex;align-items:center;justify-content:center;gap:8px}
+.live-dot{width:10px;height:10px;border-radius:50%;background:#22c55e;animation:blink 1s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.live-label{font-size:13px;font-weight:700;color:#22c55e}
+.stat-row{display:flex;gap:8px;margin-top:10px;width:100%}
+.stat-box{flex:1;background:rgba(255,255,255,.06);border-radius:8px;padding:8px 4px;text-align:center}
+.stat-val{font-size:16px;font-weight:700;color:#22c55e}
+.stat-lbl{font-size:10px;color:#666;margin-top:2px}
+.spinner{font-size:24px;animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.coords{font-size:11px;color:#444;font-family:monospace;margin-top:6px;text-align:center}
+.last-update{font-size:11px;color:#555;text-align:center;margin-top:4px}
+.btn-stop{background:#7f1d1d;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:700;width:100%;cursor:pointer;margin-top:12px;display:none}
+.btn-retry{background:#1e3a8a;color:#fff;border:none;border-radius:10px;padding:12px;font-size:14px;font-weight:700;width:100%;cursor:pointer;margin-top:12px;display:none}
+.warn{font-size:11px;color:#f59e0b;background:#1a1200;border:1px solid #78350f;border-radius:8px;padding:6px 10px;margin-top:10px;text-align:center;display:none}
+.note{font-size:10px;color:#444;text-align:center;margin-top:8px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="logo">LOCAL DISASTER RISK REDUCTION<br>AND MANAGEMENT OFFICE</div>
+<div class="driver-name" id="driverName">Loading...</div>
+
+<!-- ===== PRIMARY: WhatsApp Live Location ===== -->
+<div class="section-card wa-card">
+  <div class="section-title wa-title">
+    <span class="step-num">1</span>
+    WhatsApp Live Location (Recommended)
+  </div>
+
+  <a class="btn-wa" id="btnWA" href="whatsapp://" onclick="openWhatsApp()">
+    <span style="font-size:24px">💬</span> Open WhatsApp Now
+  </a>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-icon">💬</div>
+      <div class="step-text">
+        <strong>Tap the LDRRMO dispatcher chat</strong>
+        It's at the top of your recent messages — the same chat where you received this trip.
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-icon">📎</div>
+      <div class="step-text">
+        <strong>Tap the <span class="highlight">📎 Attach</span> button</strong>
+        Find the paperclip / plus icon next to the message box.
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-icon">📍</div>
+      <div class="step-text">
+        <strong>Tap <span class="highlight">Location</span> → <span class="highlight">Share Live Location</span></strong>
+        Choose <span class="highlight">1 Hour</span> or <span class="highlight">8 Hours</span>, then tap Send.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SECONDARY: Browser GPS Backup ===== -->
+<div class="section-card gps-card">
+  <div class="section-title gps-title">
+    <span class="step-num" style="background:#555;color:#fff">2</span>
+    Browser GPS Backup (keep this page open)
+  </div>
+
+  <div class="status-panel requesting" id="statusPanel">
+    <div class="spinner">🛰️</div>
+    <div style="color:#93c5fd;font-size:12px;margin-top:6px">Getting GPS fix…</div>
+  </div>
+  <div class="coords" id="coordsDisplay"></div>
+  <div class="last-update" id="lastUpdate"></div>
+
+  <button class="btn-stop" id="btnStop" onclick="stopSharing()">⏹ Stop Browser Tracking</button>
+  <button class="btn-retry" id="btnRetry" onclick="restartTracking()">🔄 Retry GPS</button>
+
+  <div class="warn" id="warnBar">⚠️ Keep screen on for browser tracking to work.</div>
+  <div class="note">Browser GPS updates every 5 sec while this tab is open.<br>WhatsApp Live Location works even with screen locked.</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_API_KEY",
+  authDomain: "emergency-hub-e96a2.firebaseapp.com",
+  projectId: "emergency-hub-e96a2",
+  storageBucket: "emergency-hub-e96a2.firebasestorage.app",
+  messagingSenderId: "782965894975",
+  appId: "1:782965894975:web:cb9ec4de998ccfd9c22d8a"
+};
+const app = initializeApp(firebaseConfig);
+const db  = getFirestore(app);
+
+const params     = new URLSearchParams(window.location.search);
+const driverName = params.get('name') || 'Unknown Driver';
+const driverId   = params.get('id')   || 'unknown';
+const dispNumber = params.get('disp') || '';   // optional dispatcher WhatsApp number
+
+document.getElementById('driverName').textContent = driverName;
+
+// Build WhatsApp URL — open specific dispatcher chat if number provided, else open WhatsApp
+const waMsg = encodeURIComponent(`Hi, I am ${driverName}. I am now sharing my live location for the trip.`);
+const waUrl = dispNumber
+  ? `https://wa.me/${dispNumber.replace(/\D/g,'')}?text=${waMsg}`
+  : `whatsapp://`;
+document.getElementById('btnWA').href = waUrl;
+
+window.openWhatsApp = function() {
+  // Auto-open WhatsApp on load after short delay so driver sees instructions first
+};
+
+const PUSH_MS = 5000;
+const locRef  = doc(db, 'driver_locations', driverId);
+
+let watchId = null, intervalId = null, wakeLock = null;
+let active = false, pushCount = 0;
+let lastLat = null, lastLng = null, lastAcc = null;
+
+/* Wake Lock */
+async function keepScreenOn() {
+  if (!('wakeLock' in navigator)) { showWarn(); return; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', showWarn);
+    document.getElementById('warnBar').style.display = 'none';
+  } catch { showWarn(); }
+}
+function showWarn() { document.getElementById('warnBar').style.display = 'block'; }
+async function releaseScreen() {
+  if (wakeLock) { try { await wakeLock.release(); } catch {} wakeLock = null; }
+}
+
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && active) {
+    await keepScreenOn();
+    pushNow();
+  }
+});
+
+/* Push to Firestore */
+async function push(lat, lng, acc) {
+  lastLat = lat; lastLng = lng; lastAcc = acc;
+  const now = new Date();
+  const phTime = now.toLocaleString('en-PH', { timeZone: 'Asia/Manila' });
+  try {
+    await setDoc(locRef, { driverId, driverName, lat, lng, accuracy: Math.round(acc), timestamp: now.toISOString(), timestampPH: phTime, active: true });
+    pushCount++;
+    const panel = document.getElementById('statusPanel');
+    panel.className = 'status-panel active';
+    panel.innerHTML = `
+      <div class="live-row"><div class="live-dot"></div><div class="live-label">BROWSER GPS ACTIVE</div></div>
+      <div class="stat-row">
+        <div class="stat-box"><div class="stat-val">${pushCount}</div><div class="stat-lbl">Updates Sent</div></div>
+        <div class="stat-box"><div class="stat-val">±${Math.round(acc)}m</div><div class="stat-lbl">Accuracy</div></div>
+      </div>`;
+    document.getElementById('coordsDisplay').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+    document.getElementById('lastUpdate').textContent = 'Last: ' + phTime;
+    document.getElementById('btnStop').style.display = 'block';
+    document.getElementById('btnRetry').style.display = 'none';
+  } catch(e) {
+    const panel = document.getElementById('statusPanel');
+    panel.className = 'status-panel error';
+    panel.innerHTML = `<span style="font-size:12px;color:#ef4444">❌ Save failed: ${e.message}</span>`;
+  }
+}
+
+function pushNow() {
+  if (!active) return;
+  navigator.geolocation.getCurrentPosition(
+    p => push(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
+    () => { if (lastLat !== null) push(lastLat, lastLng, lastAcc); },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 2000 }
+  );
+}
+
+function startTracking() {
+  if (!navigator.geolocation) {
+    const p = document.getElementById('statusPanel');
+    p.className = 'status-panel error';
+    p.innerHTML = `<span style="color:#ef4444;font-size:12px">❌ GPS not supported</span>`;
+    return;
+  }
+  watchId = navigator.geolocation.watchPosition(
+    p => {
+      push(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+      if (!active) { active = true; intervalId = setInterval(pushNow, PUSH_MS); }
+    },
+    err => {
+      const msgs = { 1: 'Permission denied.', 2: 'GPS unavailable.', 3: 'GPS timed out.' };
+      const panel = document.getElementById('statusPanel');
+      panel.className = 'status-panel error';
+      panel.innerHTML = `<span style="font-size:12px;color:#ef4444">❌ ${msgs[err.code]||err.message}</span>`;
+      document.getElementById('btnRetry').style.display = 'block';
+    },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+  );
+}
+
+window.restartTracking = function() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  if (intervalId !== null) clearInterval(intervalId);
+  active = false; pushCount = 0;
+  document.getElementById('btnRetry').style.display = 'none';
+  const p = document.getElementById('statusPanel');
+  p.className = 'status-panel requesting';
+  p.innerHTML = `<div class="spinner">🛰️</div><div style="color:#93c5fd;font-size:12px;margin-top:6px">Getting GPS fix…</div>`;
+  startTracking();
+};
+
+window.stopSharing = async function() {
+  active = false;
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  if (intervalId !== null) { clearInterval(intervalId); intervalId = null; }
+  await releaseScreen();
+  try {
+    const now = new Date();
+    await setDoc(locRef, { driverId, driverName, lat: lastLat, lng: lastLng, accuracy: lastAcc||0, timestamp: now.toISOString(), timestampPH: now.toLocaleString('en-PH',{timeZone:'Asia/Manila'}), active: false });
+  } catch {}
+  const panel = document.getElementById('statusPanel');
+  panel.className = 'status-panel';
+  panel.style.borderColor = '#333';
+  panel.innerHTML = `<span style="color:#555;font-size:13px">Browser tracking stopped.</span>`;
+  document.getElementById('coordsDisplay').textContent = '';
+  document.getElementById('lastUpdate').textContent = '';
+  document.getElementById('btnStop').style.display = 'none';
+  document.getElementById('btnRetry').style.display = 'block';
+};
+
+/* Auto-open WhatsApp after 1.5s so driver sees instructions first */
+setTimeout(() => {
+  if (waUrl !== 'whatsapp://') {
+    window.location.href = waUrl;
+  } else {
+    window.location.href = 'whatsapp://';
+  }
+}, 1500);
+
+/* Start browser GPS immediately */
+(async () => {
+  await keepScreenOn();
+  startTracking();
+})();
+</script>
+</body>
+</html>
